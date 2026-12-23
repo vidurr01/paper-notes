@@ -1,0 +1,406 @@
+* { box-sizing: border-box; }
+
+/* ---- Looks: Lamplight is the default (see storage.ts), Oak desk is the base here ---- */
+html {
+  --wall: #e5d5b8; --shelf: url(./textures/oak.webp); --shelf-tint: #0000; --wall-ink: #4a3621;
+  --desk: url(./textures/oak.webp); --desk-color: #c99c64; --light: linear-gradient(118deg, #fff3d638, transparent 45%, #3a1f0826);
+  --sheet: #fcf6e6; --grain: url(./textures/paper-smooth.webp); --rule: #a9c0d1; --margin: #dd9287; --edge: #a07a4826;
+  --ink: #27305a; --soft-ink: #67708f; --marker: #f8dc62;
+  --bar: #ecdcbd; --bar-line: #b08e5c; --bar-ink: #3f2e1c; --bar-on: #d3b47f;
+}
+html[data-look="lamplight"] {
+  --wall: #3b271c; --shelf: url(./textures/walnut.webp); --wall-ink: #f0dfc3;
+  --desk: url(./textures/walnut.webp); --desk-color: #432b20; --light: radial-gradient(ellipse 75% 85% at 38% 12%, #ffc67a4d, #ffb25a14 45%, #120804a8);
+  --sheet: #f3e6c9; --grain: url(./textures/paper-aged.webp); --rule: #c9ad82; --margin: #b9705a; --edge: #8f5f2c52;
+  --ink: #3a2418; --soft-ink: #846a52; --marker: #edbb58;
+  --bar: #3a261c; --bar-line: #20130c; --bar-ink: #eddcc0; --bar-on: #6a4a35;
+}
+html[data-look="linen"] {
+  --wall: #cfd3c2; --shelf-tint: #e9e3cf66; --wall-ink: #36402f;
+  --desk: url(./textures/linen.webp); --desk-color: #9aa18a; --light: linear-gradient(160deg, #ffffff30, transparent 50%, #2a332420);
+  --sheet: #f8f5ec; --grain: url(./textures/paper-fibre.webp); --rule: #b4c5b2; --margin: #cf9a86; --edge: #6d745a1f;
+  --ink: #2c3a35; --soft-ink: #6a766c; --marker: #dde36f;
+  --bar: #e8e6d8; --bar-line: #7e866f; --bar-ink: #313a30; --bar-on: #c5cbb2;
+}
+html { background: var(--desk) 50% 0 var(--desk-color); }
+body { margin: 0; min-width: 850px; font: 14px/1.4 "Segoe UI", sans-serif; color: var(--bar-ink); }
+/* Light falling on the desk, behind the paper */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--light); }
+button, select { font: inherit; color: inherit; }
+
+/* Small, quiet controls */
+.toolbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 5px 12px; background: var(--bar); border-bottom: 1px solid var(--bar-line); box-shadow: 0 2px 6px #1e0f0533; }
+.toolbar i { width: 1px; height: 18px; margin: 0 6px; background: currentColor; opacity: .25; }
+.toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 7px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.toolbar button:hover:enabled { background: color-mix(in srgb, var(--bar-on) 55%, transparent); }
+.toolbar button[aria-pressed="true"] { background: var(--bar-on); }
+.toolbar button:disabled { opacity: .35; cursor: default; }
+.toolbar select { height: 28px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.status { position: fixed; right: 14px; bottom: 10px; z-index: 20; padding: 2px 9px; border-radius: 4px; background: var(--bar); font-size: 12px; }
+.status.failed { background: #9c2f22; color: #fff; font-size: 14px; padding: 8px 12px; }
+.toast { position: fixed; inset: auto auto 18px 50%; margin: 0; border: 0; translate: -50% 0; padding: 8px 10px 8px 16px; border-radius: 5px; background: #3a2f25; color: #f7eedd; }
+.toast button { margin-left: 8px; border: 0; background: none; color: #f3cf8a; cursor: pointer; }
+.status button { margin-left: 8px; padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; }
+.fatal { max-width: 520px; margin: 80px auto; padding: 24px; background: #fdf8ec; color: #3a2f25; font-size: 16px; }
+
+/* Paper */
+.sheets { position: relative; margin: 38px auto 90px; }
+.page {
+  position: absolute; left: 0; width: 100%; border-radius: 2px 3px 3px 2px; background-color: var(--sheet);
+  /* top to bottom: grain, darker edges, margin line, ruling */
+  background-image: var(--grain), linear-gradient(90deg, var(--edge), transparent 34px calc(100% - 26px), var(--edge)), linear-gradient(var(--edge), transparent 26px calc(100% - 30px), var(--edge)), var(--side, none), var(--ruling, none);
+  background-size: 600px 600px, 100% 100%, 100% 100%, 1px 100%, var(--ruling-size, auto);
+  background-position: 0 0, 0 0, 0 0, 80px 0, var(--ruling-at, 0 0);
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, var(--ruling-repeat, repeat);
+  box-shadow: 0 0 1px #2a180a80, 0 1px 1px #2a180a40, 0 3px 7px #2a180a38, 0 16px 30px -4px #2a180a66;
+}
+.page:nth-child(even) { background-position: 210px 330px, 0 0, 0 0, 80px 0, var(--ruling-at, 0 0); }
+.page.lined, .page.grid { --side: linear-gradient(var(--margin), var(--margin)); }
+/* The first rule is 89px down, one line above the first line of writing */
+.page.lined { --ruling: repeating-linear-gradient(transparent 0 29px, var(--rule) 29px 30px); --ruling-size: 100% 1063px; --ruling-at: 0 60px; --ruling-repeat: no-repeat; }
+.page.grid { background-image: var(--grain), linear-gradient(90deg, var(--edge), transparent 34px calc(100% - 26px), var(--edge)), linear-gradient(var(--edge), transparent 26px calc(100% - 30px), var(--edge)), var(--side), linear-gradient(90deg, transparent 29px, color-mix(in srgb, var(--rule) 70%, transparent) 29px), linear-gradient(transparent 29px, color-mix(in srgb, var(--rule) 70%, transparent) 29px);
+  background-size: 600px 600px, 100% 100%, 100% 100%, 1px 100%, 30px 30px, 30px 30px; background-position: 0 0, 0 0, 0 0, 80px 0, 21px 0, 0 0; background-repeat: repeat, no-repeat, no-repeat, no-repeat, repeat, repeat; }
+.page.dotted { --ruling: radial-gradient(circle at 15px 29px, color-mix(in srgb, var(--rule) 80%, #000) 1.1px, transparent 1.6px); --ruling-size: 30px 30px; --ruling-at: 6px 0; }
+.page span { position: absolute; right: 26px; bottom: 14px; font: 15px "Patrick Hand"; color: var(--soft-ink); }
+/* Oak: a pad, with more sheets under this one */
+html:not([data-look="lamplight"], [data-look="linen"]) .page { box-shadow: 0 0 1px #2a180a90, 1px 1px 0 #f3ead4, 2px 2px 0 #b99f78, 3px 3px 0 #f0e6cf, 4px 4px 0 #b3986f, 5px 5px 0 #ede2ca, 6px 6px 1px #8d7149, 5px 9px 12px #2a180a55, 8px 22px 36px #2a180a55; }
+html[data-look="lamplight"] .page { box-shadow: 0 0 1px #000a, inset 0 0 46px #a86f2c2e, 0 3px 6px #0007, 14px 26px 46px #000a; }
+/* Punched holes, with the cloth showing through */
+html[data-look="linen"] .page::after {
+  content: ""; position: absolute; left: 26px; top: 0; bottom: 0; width: 22px; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, #6d735f 0 7px, #4f5545 8.4px, #ffffffd0 9px 9.8px, transparent 10.4px) 0 0 / 22px 281px repeat-y;
+}
+
+/* One continuous text, flowing around invisible page gaps (see paper.ts) */
+.flow { position: absolute; top: 90px; left: 96px; width: 642px; font-family: var(--font); font-size: var(--size); line-height: var(--line); color: var(--ink); }
+.floats, .float-page, .float-gap { pointer-events: none; }
+.float-page { float: left; clear: both; width: 0; height: 960px; }
+.float-gap { float: left; clear: both; width: 100%; height: 210px; }
+.probe { position: absolute; visibility: hidden; }
+
+.ProseMirror { outline: none; min-height: 960px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.flow p, .flow h1, .flow h2, .flow h3, .flow ul, .flow ol { margin: 0; }
+/* The 1px indent stops an empty line from slipping into a page gap, where zero width is free. */
+.flow p, .flow h1, .flow h2, .flow h3 { text-indent: 1px; }
+/* The same trick for the line that follows a Shift+Enter. */
+.flow .soft-break::after { content: ""; display: inline-block; width: 1px; height: 0; }
+.flow h1 { font-size: 1.62em; line-height: calc(var(--line) * 2); }
+.flow h2 { font-size: 1.28em; }
+.flow h3 { font-size: 1.1em; }
+.flow h1, .flow h2, .flow h3 { font-weight: 700; }
+/* A heading asks for room for the line below it too, then gives that room back.
+   So it can never be left alone at the bottom of a page. */
+.ProseMirror > :is(h1, h2, h3)::after { content: ""; display: inline-block; width: 0; height: calc(var(--line) * 2); vertical-align: top; }
+.ProseMirror > h1::after { height: calc(var(--line) * 3); }
+.ProseMirror > :is(h1, h2, h3) { margin-bottom: calc(var(--line) * -1); }
+/* Two headings in a row stay together with the text after them. */
+.ProseMirror > :is(h2, h3):has(+ :is(h2, h3))::after { height: calc(var(--line) * 3); }
+.ProseMirror > h1:has(+ :is(h2, h3))::after { height: calc(var(--line) * 4); }
+.ProseMirror > :is(h1, h2, h3):has(+ :is(h2, h3)) { margin-bottom: calc(var(--line) * -2); }
+
+/* Nudge each top-level block so its letters sit on the rule. Lists move as a whole. */
+.ProseMirror > *, .probe > * { position: relative; top: var(--dy-p); }
+.probe > * { top: 0; }
+.ProseMirror > h1 { top: var(--dy-h1); }
+.ProseMirror > h2 { top: var(--dy-h2); }
+.ProseMirror > h3 { top: var(--dy-h3); }
+/* Inline styles must never make a line taller. */
+.flow :is(strong, em, u, s, mark, code, a) { line-height: 0; }
+/* A marker stroke: uneven ends, denser where the pen starts and stops */
+.flow mark { margin: 0 -.12em; padding: 0 .12em; border-radius: .5em .25em .6em .3em; color: inherit; background: linear-gradient(96deg, transparent .5%, color-mix(in srgb, var(--marker) 85%, transparent) 2%, color-mix(in srgb, var(--marker) 58%, transparent) 12%, color-mix(in srgb, var(--marker) 66%, transparent) 90%, color-mix(in srgb, var(--marker) 90%, transparent) 98%, transparent) 0 40% / 100% 82% no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.flow ul, .flow ol { padding-left: 30px; }
+
+/* No CSS floats or flex here: they would jump out of the page flow. */
+.flow ul[data-type="taskList"] { list-style: none; padding: 0; }
+.flow li[data-checked] > label { display: none; }
+.flow li[data-checked] > div { padding-left: 30px; }
+.flow li[data-checked] > div > p:first-child::before {
+  content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 13px 0 -29px; text-indent: 0; cursor: pointer;
+  vertical-align: -1px; border: 1.5px solid var(--soft-ink); border-radius: 3px 4px 3px 5px;
+}
+.flow li[data-checked="true"] > div > p:first-child::before { background: var(--soft-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3.5 4L13 4' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E"); }
+.flow li[data-checked="true"] > div > p { color: var(--soft-ink); }
+
+/* Sticky notes: a separate layer above the text */
+.note-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.note { --c: #f9e58c; --c2: #efcf62; position: absolute; pointer-events: none; transition: scale .32s ease-in-out, rotate .5s ease-in-out; }
+.note.turning { transition: none; }
+.note.color-1 { --c: #f7c8bf; --c2: #eba89c; }
+.note.color-2 { --c: #cfe2b4; --c2: #afcb8e; }
+.note.color-3 { --c: #bfdcea; --c2: #9bc3d6; }
+html[data-look="lamplight"] .note { --c: #ecc868; --c2: #d6a640; }
+html[data-look="lamplight"] .note.color-1 { --c: #dc9a7b; --c2: #c47c5c; }
+html[data-look="lamplight"] .note.color-2 { --c: #b7bd87; --c2: #979e65; }
+html[data-look="lamplight"] .note.color-3 { --c: #a5bcc0; --c2: #82a0a6; }
+html[data-look="linen"] .note { --c: #f7eaa6; --c2: #e9d67c; }
+html[data-look="linen"] .note.color-1 { --c: #f1d3cd; --c2: #dfb4ab; }
+html[data-look="linen"] .note.color-2 { --c: #d3e0d3; --c2: #b3c8b5; }
+html[data-look="linen"] .note.color-3 { --c: #d8d3e6; --c2: #bcb5d1; }
+
+/* Glued at the top, free at the bottom: a slightly darker band where it sticks, then light
+   catching the paper as it bows up. The free corner curls a little. */
+.note-paper {
+  position: absolute; inset: 0; border-radius: 1px 1px 3px 46px / 1px 1px 2px 7px;
+  background:
+    radial-gradient(ellipse 40px 26px at 0 100%, #fff9 0, #fff3 45%, transparent 70%),
+    linear-gradient(#00000012, transparent 24px),
+    linear-gradient(transparent 62%, #ffffff3d 86%, #0000000f 97%, #0000001f),
+    url(./textures/paper-smooth.webp) 0 0 / 420px,
+    linear-gradient(172deg, var(--c) 45%, var(--c2));
+}
+/* Thin contact shadow all round, plus two deep ones under the lifted bottom corners */
+.note-shadow { position: absolute; inset: 0 1px 6px; box-shadow: 0 1px 3px #2a180a66; }
+.note-shadow::before, .note-shadow::after { content: ""; position: absolute; bottom: 5px; width: 46%; height: 34%; box-shadow: 0 11px 9px #2a180a8c; transition: box-shadow .32s ease-in-out, translate .32s ease-in-out; }
+.note-shadow::before { left: 5px; rotate: -4deg; }
+.note-shadow::after { right: 5px; rotate: 3deg; }
+.note.lifted { scale: 1.05; }
+.note.lifted .note-shadow::before, .note.lifted .note-shadow::after { translate: 0 6px; box-shadow: 0 26px 22px #2a180a70; }
+.note textarea { position: absolute; inset: 27px 4px 14px 14px; width: calc(100% - 20px); height: calc(100% - 41px); padding: 0; border: 0; outline: 0; resize: none; background: none; font: 19px/23px "Patrick Hand"; color: #3a2d1c; }
+.note textarea::placeholder { color: #3a2d1c99; }
+
+.note-fix { position: absolute; left: 50%; pointer-events: none; transition: opacity .3s; }
+.note-fix.loose { opacity: 0; }
+.note-fix.tape {
+  top: -13px; width: 82px; height: 25px; margin-left: -41px; rotate: -2.5deg; filter: drop-shadow(0 1px 1px #2a180a40);
+}
+.note-fix.tape::before {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #fff5, transparent 12% 88%, #fff5), linear-gradient(#ffffff40, transparent 30% 75%, #0000000d), var(--tape, #efe2bccc);
+  clip-path: polygon(0 0, 3% 10%, 0 20%, 3% 30%, 0 40%, 3% 50%, 0 60%, 3% 70%, 0 80%, 3% 90%, 0 100%, 100% 100%, 97% 90%, 100% 80%, 97% 70%, 100% 60%, 97% 50%, 100% 40%, 97% 30%, 100% 20%, 97% 10%, 100% 0);
+}
+html[data-look="lamplight"] { --tape: #d9b98ad0; }
+html[data-look="linen"] { --tape: repeating-linear-gradient(115deg, #b8c9b3e0 0 7px, #f2f1e6e0 7px 14px); }
+.note-fix.pin { top: 1px; width: 17px; height: 17px; margin-left: -8px; border-radius: 50%; --head: #c8402f; background: radial-gradient(circle at 34% 28%, #fffd 0 7%, #fff0 26%), radial-gradient(circle at 42% 38%, color-mix(in srgb, var(--head) 72%, #fff), var(--head) 48%, color-mix(in srgb, var(--head) 55%, #000)); box-shadow: 5px 8px 5px #2a180a66, 1px 2px 2px #2a180a66; }
+html[data-look="lamplight"] .note-fix.pin { --head: #c39332; }
+html[data-look="linen"] .note-fix.pin { --head: #6f8a72; }
+
+/* The note itself ignores the mouse, so text revealed under a lifted corner can be used. */
+.note-sheet, .note-grab, .note-tools, .note-resize, .note-edge { pointer-events: auto; }
+.note-body, .note-sheet, .note-controls { position: absolute; inset: 0; }
+.note-grab { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.note.editing .note-grab { bottom: auto; height: 22px; }
+.note.lifted .note-grab { cursor: grabbing; }
+.note-tools { position: absolute; top: 1px; right: 3px; opacity: 0; }
+.note:hover .note-tools, .note:focus-within .note-tools { opacity: 1; }
+.note-tools button { display: inline-grid; place-items: center; width: 21px; height: 21px; padding: 0; border: 0; background: none; color: #3a2d1c; cursor: pointer; }
+.note-resize { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; touch-action: none; }
+.note:hover .note-resize { background: linear-gradient(135deg, transparent 55%, #6b563366 55% 62%, transparent 62% 74%, #6b563366 74% 81%, transparent 81%); }
+
+/* Lifting the paper: three places to hold it */
+.note-edge { position: absolute; cursor: grab; touch-action: none; }
+.note-edge:active { cursor: grabbing; }
+.note-edge.left, .note-edge.right { top: 26px; bottom: 20px; width: 15px; }
+.note-edge.bottom { left: 15px; right: 20px; bottom: 0; height: 16px; }
+.note-edge.left { left: 0; }
+.note-edge.right { right: 0; }
+.note-shadow { transition: opacity .3s; }
+.note.peeled .note-shadow { opacity: 0; }
+.note.peeled .note-body { filter: drop-shadow(0 2px 2px #2d1e1040); }
+.note-flap { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; filter: drop-shadow(-1px 5px 5px #2d1e1066); }
+.note-flap .propped { pointer-events: auto; cursor: pointer; }
+.flap-bend { stop-color: color-mix(in srgb, var(--c2) 78%, #5b4426); }
+.flap-light { stop-color: color-mix(in srgb, var(--c) 60%, #fff); }
+.flap-mid { stop-color: color-mix(in srgb, var(--c) 88%, #8a6f45); }
+.flap-tip { stop-color: color-mix(in srgb, var(--c) 82%, #fff); }
+
+.toolbar select option { color: #222; background: #fff; }
+
+/* Nearly solid on purpose: see-through selection shows twice where a heading reserves the line below it */
+.flow ::selection { background: rgb(from var(--select) r g b / .995); color: var(--ink); }
+html { --select: #b9cfe6; }
+html[data-look="lamplight"] { --select: #d9b98c; }
+html[data-look="linen"] { --select: #bfd3c4; }
+
+/* Extra sticky note parts */
+.note-rotate { position: absolute; left: 0; top: 0; width: 22px; height: 22px; cursor: alias; pointer-events: auto; touch-action: none; }
+.note:hover .note-rotate::before { content: ""; position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border: 1.5px solid #3a2d1c99; border-right-color: transparent; border-radius: 50%; }
+.note-clip { position: absolute; left: 22px; top: -13px; width: 13px; height: 32px; overflow: visible; pointer-events: none; transition: opacity .3s; filter: drop-shadow(1px 1.5px 1px #2a180a66); }
+.note-clip path { fill: none; stroke: #8f979c; stroke-width: 1.9; stroke-linecap: round; }
+.note-clip.loose { opacity: 0; }
+@keyframes found { 0%, 60% { scale: 1.09; } 100% { scale: 1; } }
+.note.flash { animation: found 1.8s ease-in-out; z-index: 9999 !important; }
+.note.flash .note-paper { outline: 3px solid #d2691e; }
+
+/* ---- Buttons, menus and dialogs ---- */
+.modal button, .fatal button, .reminder button { height: 34px; padding: 0 14px; border: 1px solid #8c6f4a80; border-radius: 5px; background: #fffaf0; color: #3a2b1b; cursor: pointer; }
+.modal button:hover:enabled, .fatal button:hover { background: #f4e6cc; }
+.modal button.main, .fatal button.main { border-color: #5a3a20; background: #74492a; color: #fff6e6; }
+.modal button.main:hover:enabled, .fatal button.main:hover { background: #5f3a20; }
+.modal button.danger { border-color: #a4402f80; color: #97301f; }
+.modal button.main.danger { border-color: #7d2517; background: #9c3423; color: #fff; }
+.modal button:disabled, .reminder button:disabled { opacity: .5; cursor: default; }
+.modal button.plain { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; background: none; }
+.modal { width: 500px; max-width: calc(100vw - 40px); max-height: calc(100vh - 60px); margin: 8vh auto auto; padding: 0; border: 0; border-radius: 4px; color: #3a2b1b; background: url(./textures/paper-smooth.webp) 0 0 / 600px #faf2df; box-shadow: 0 2px 4px #0005, 0 24px 60px #000a; }
+.modal.wide { width: 660px; }
+.modal::backdrop { background: #1b0f0799; }
+.modal-body { padding: 20px 24px 24px; }
+.modal header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.modal h2 { margin: 0; font: 27px/1.2 "Patrick Hand"; overflow-wrap: anywhere; }
+.modal h3 { margin: 0 0 6px; font: 700 15px "Segoe UI", sans-serif; }
+.modal p { margin: 0 0 12px; max-width: 60ch; }
+.modal section { padding: 16px 0 14px; border-top: 1px solid #b7a58466; }
+.modal section button, .modal-body > button { margin: 0 8px 6px 0; }
+.modal .hint { margin: 10px 0 0; color: #6d5a43; }
+.modal .problem { margin: 8px 0 0; padding: 9px 12px; border-radius: 4px; background: #9c3423; color: #fff; }
+.modal input:not([type="radio"], [hidden]) { display: block; width: 100%; height: 38px; margin-top: 4px; padding: 0 10px; border: 1px solid #8c6f4a; border-radius: 5px; background: #fffdf6; font: 16px "Segoe UI", sans-serif; color: inherit; }
+.answers { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.menu { position: fixed; z-index: 60; min-width: 176px; padding: 5px; border-radius: 6px; background: #faf2df; color: #3a2b1b; box-shadow: 0 1px 2px #0006, 0 10px 28px #0007; }
+.menu button { display: flex; justify-content: space-between; align-items: center; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 4px; background: none; text-align: left; cursor: pointer; }
+.menu button:hover:enabled, .menu button:focus-visible { background: #ecdcbd; }
+.menu button:disabled { opacity: .45; cursor: default; }
+.menu button span { flex: 1; }
+.menu kbd { margin-left: 22px; font: 12px "Segoe UI", sans-serif; color: #6d5a43; }
+.menu button svg { margin-left: 8px; }
+.menu .danger { color: #97301f; }
+.fatal button { margin-top: 6px; }
+
+.look-choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.modal .look-choice button { height: auto; margin: 0; padding: 6px 6px 8px; }
+.look-choice button[aria-pressed="true"] { outline: 2.5px solid #74492a; outline-offset: 1px; }
+.look-choice i { display: block; height: 58px; margin-bottom: 6px; border-radius: 3px; background: linear-gradient(#fcf6e6, #fcf6e6) 50% 14px / 46% 100% no-repeat, url(./textures/oak.webp) 0 -30px / 900px; }
+.look-choice [data-look="lamplight"] i { background: linear-gradient(#f3e6c9, #f3e6c9) 50% 14px / 46% 100% no-repeat, url(./textures/walnut.webp) 0 -30px / 900px; }
+.look-choice [data-look="linen"] i { background: linear-gradient(#f8f5ec, #f8f5ec) 50% 14px / 46% 100% no-repeat, url(./textures/linen.webp) 0 0 / 360px; }
+
+.modal ul { margin: 0; padding: 0; list-style: none; }
+.hits { margin-top: 12px !important; max-height: 56vh; overflow-y: auto; }
+.modal .hits button { display: block; width: 100%; height: auto; padding: 9px 10px; border: 0; border-bottom: 1px solid #b7a5844d; border-radius: 0; background: none; text-align: left; }
+.modal .hits button:hover, .modal .hits button:focus-visible { background: #f0e2c5; }
+.hits span { font: 18px/1.35 "Patrick Hand"; overflow-wrap: anywhere; }
+.hits mark { border-radius: 3px; background: #f3cf6b; color: inherit; }
+.hits small, .bin small { display: block; color: #6d5a43; }
+.hits em { margin-left: 8px; padding: 0 6px; background: #f4d873; color: #4a3a12; font-style: normal; }
+.bin li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid #b7a5844d; }
+.bin li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bin + button { margin-top: 14px !important; }
+
+/* ---- The shelf ---- */
+.room { min-height: 100vh; padding-bottom: 60px; color: var(--wall-ink); background: radial-gradient(ellipse 70% 620px at 32% 0, #ffe9bd40, transparent), url(./textures/paper-aged.webp) 0 0 / 600px, var(--wall); }
+html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760px at 30% -40px, #ffbd6a66, #ff9d3f1c 55%, transparent), url(./textures/paper-aged.webp) 0 0 / 600px, var(--wall); }
+.room-top { display: flex; align-items: center; gap: 6px; max-width: 1180px; margin: 0 auto; padding: 26px 40px 6px; }
+.room-top h1 { flex: 1; margin: 0; font: 40px/1.2 "Patrick Hand"; }
+.room-top button { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border: 0; border-radius: 5px; background: none; cursor: pointer; }
+.room-top button:hover { background: color-mix(in srgb, var(--wall-ink) 14%, transparent); }
+.shelves { max-width: 1180px; margin: 0 auto; padding: 0 40px; }
+.shelf { position: relative; display: flex; height: 318px; margin: 0 -40px; padding: 0 40px; }
+.shelf .cell { flex: 0 0 208px; }
+/* The plank: top surface, front edge, and the shadow it throws on the wall */
+.shelf::before { content: ""; position: absolute; left: 0; right: 0; bottom: 14px; height: 38px; border-radius: 2px; background: linear-gradient(#0005, #0000 7px 14px, #fff4 14px 15px, #0000 17px, #0004), linear-gradient(var(--shelf-tint), var(--shelf-tint)), var(--shelf) 0 -262px; box-shadow: 0 2px 2px #0006, 0 20px 26px #0007; }
+.shelf:nth-child(2n)::before { background-position: 0 0, 0 0, -540px -510px; }
+.cell { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 42px; }
+.cell.dragging { opacity: .45; }
+.cell.over::after { content: ""; position: absolute; left: -2px; bottom: 52px; width: 4px; height: 214px; border-radius: 2px; background: #e8a33d; }
+
+.book {
+  position: relative; flex: none; width: 160px; height: 214px; padding: 0; border: 0; border-radius: 4px 8px 8px 4px; cursor: pointer;
+  background: linear-gradient(90deg, #0006 0, #0000 3px, #fff2 9px, #0000 14px, #0005 19px, #fff3 21px, #0000 27px), linear-gradient(115deg, #fff3, transparent 42%, #0003), url(./textures/cloth.webp) 0 0 / 240px, var(--cover);
+  background-blend-mode: normal, normal, soft-light, normal;
+  /* page edges showing past the cover, then the shadow on the shelf */
+  box-shadow: inset 0 0 0 1px #0002, 2px 0 0 #efe5cd, 3px 0 0 #cbbb98, 4px 0 0 #efe5cd, 5px 0 0 #bfae89, 6px 1px 0 var(--cover), 7px 5px 9px #0007, 1px 8px 7px #0008;
+  transition: translate .35s ease-in-out;
+}
+.cell .book:hover, .cell .book:focus-visible { translate: 0 -9px; }
+/* Elastic band */
+.book::after { content: ""; position: absolute; right: 15px; top: -1px; bottom: -1px; width: 7px; background: linear-gradient(90deg, #0008, #0004 40%, #0009); box-shadow: 1px 0 2px #0006; }
+.book-label { position: absolute; left: 32px; right: 30px; top: 38px; min-height: 74px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 7px 5px; border-radius: 2px; background: url(./textures/paper-smooth.webp) 0 0 / 300px #f8efd9; box-shadow: 0 0 0 1.5px #f8efd9, inset 0 0 0 1px #8b6f4866, 0 1px 3px #0008; color: #35281a; }
+.book-label b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font: var(--name, 18px)/1.12 "Patrick Hand"; overflow-wrap: break-word; }
+.book-label small { font: 14px "Patrick Hand"; color: #6d5a43; }
+.book-more { position: absolute; right: 18px; top: 24px; z-index: 2; display: grid; place-items: center; width: 28px; height: 24px; border: 0; border-radius: 5px; background: #faf2df; color: #3a2b1b; opacity: 0; cursor: pointer; }
+.cell:hover .book-more, .book-more:focus-visible { opacity: 1; }
+.book-new { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; width: 160px; height: 214px; border: 2px dashed color-mix(in srgb, var(--wall-ink) 50%, transparent); border-radius: 4px 8px 8px 4px; background: none; font: 19px "Patrick Hand"; cursor: pointer; }
+.book-new:hover { background: color-mix(in srgb, var(--wall-ink) 10%, transparent); }
+.empty, .reminder { max-width: 660px; margin: 6px auto; text-align: center; font-size: 15px; }
+.empty button { padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; }
+.reminder { padding: 12px 18px; background: #f6df8e; color: #3f3010; box-shadow: 0 3px 8px #0005; }
+.reminder button { margin: 6px 4px 0; }
+
+.book-form { display: grid; grid-template-columns: 172px 1fr; gap: 26px; padding-top: 8px; }
+.book-form .book { cursor: default; }
+.book-form fieldset { display: flex; flex-wrap: wrap; gap: 9px; margin: 14px 0 18px; padding: 0; border: 0; }
+.book-form legend { padding: 0 0 5px; }
+.swatch { position: relative; width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0003; cursor: pointer; }
+.swatch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.swatch:has(:checked) { outline: 2.5px solid #3a2b1b; outline-offset: 2px; }
+
+/* ---- Contents card beside the page ---- */
+.contents { position: fixed; left: 14px; top: 62px; z-index: 15; display: flex; flex-direction: column; width: 232px; max-height: calc(100vh - 120px); padding: 14px 10px 10px; border-radius: 3px; color: #3a2b1b; background: linear-gradient(#c9705a, #c9705a) 0 50px / 100% 1px no-repeat, url(./textures/paper-smooth.webp) 0 0 / 600px, var(--sheet); box-shadow: 0 1px 2px #0007, 0 10px 22px #0006; }
+.contents h2 { flex: none; margin: 0 8px 14px; overflow: hidden; font: 22px/26px "Patrick Hand"; white-space: nowrap; text-overflow: ellipsis; }
+.contents ol { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.contents li { position: relative; display: flex; align-items: center; border-radius: 4px; }
+.contents li.open { background: color-mix(in srgb, var(--marker) 45%, transparent); }
+.contents li.over { box-shadow: 0 -2px 0 #c98222; }
+.contents button { border: 0; background: none; color: inherit; cursor: pointer; }
+.contents .title { flex: 1; min-width: 0; padding: 5px 8px; overflow: hidden; font: 18px/22px "Patrick Hand"; text-align: left; white-space: nowrap; text-overflow: ellipsis; }
+.contents .more { display: grid; place-items: center; width: 28px; height: 28px; opacity: 0; }
+.contents li:hover .more, .contents .more:focus-visible { opacity: 1; }
+.contents li:hover:not(.open) { background: #0000000d; }
+.contents input { flex: 1; min-width: 0; margin: 2px 4px; padding: 2px 4px; border: 1px solid #8c6f4a; background: #fffdf6; font: 18px/22px "Patrick Hand"; color: inherit; }
+.contents .add { display: flex; align-items: center; gap: 7px; margin-top: 8px; padding: 7px 8px; border-radius: 4px; font: 18px "Patrick Hand"; }
+.contents .add:hover { background: #0000000d; }
+
+.setup { text-align: left; }
+.setup b { font-size: 16px; }
+.setup p { margin: 4px 0 6px; }
+.setup button { margin-left: 0; margin-right: 8px; }
+.choice-hint { display: block; margin: 4px 0 8px; color: #5d4a30; }
+.reminder .main { border-color: #5a3a20; background: #74492a; color: #fff6e6; }
+
+/* ---- Formulas, pictures, code and tables ----
+   Each is a whole number of lines tall. They line up with the rules themselves, so no nudge. */
+.ProseMirror > :is(.formula, .picture, .tableWrapper, pre) { top: 0; }
+/* Text hangs a little below its line, so it goes over the box that follows. */
+.ProseMirror > :is(p, h1, h2, h3, ul, ol) { z-index: 1; }
+.formula, .picture { display: flex; align-items: center; overflow: hidden; margin: 0; }
+/* A slip of unruled paper, slightly raised */
+.formula { position: relative; padding: 0 86px 0 12px; }
+.formula::before { content: ""; position: absolute; inset: 7px 2px 3px; border-radius: 2px; background: var(--grain) 0 0 / 600px, color-mix(in srgb, var(--sheet) 82%, #fff); box-shadow: 0 0 0 .5px #2a180a40, 0 1px 2px #2a180a4d; }
+.formula-math { position: relative; flex: 1; min-width: 0; padding: 9px 0 5px; overflow-x: auto; overflow-y: hidden; text-align: center; font-size: 21px; line-height: 1.2; white-space: nowrap; text-indent: 0; cursor: text; scrollbar-width: none; }
+.formula-math.blank { font: 19px var(--font); color: var(--soft-ink); }
+.formula-label { position: absolute; right: 14px; padding-top: 4px; font: 18px "Patrick Hand"; color: var(--soft-ink); cursor: pointer; }
+.formula-label:hover, .form-ref:hover { text-decoration: underline; }
+.formula.writing::before, .formula.chosen::before, .picture.chosen .photo { outline: 2px solid color-mix(in srgb, var(--ink) 55%, transparent); }
+.formula math-field { display: block; width: 100%; border: 0; outline: 0; background: none; color: var(--ink); font-size: 21px; --caret-color: var(--ink); --selection-background-color: var(--select); --contains-highlight-background-color: transparent; }
+@keyframes glow { 0%, 55% { background-color: var(--marker); } }
+.formula.found::before { animation: glow 2.2s ease-out; }
+.form-ref { padding: 0 1px; color: color-mix(in srgb, var(--margin) 55%, var(--ink)); cursor: pointer; }
+.form-ref.lost { color: var(--soft-ink); text-decoration: line-through; }
+
+.picture { justify-content: center; }
+.photo { position: relative; box-sizing: content-box; border: 5px solid #fffdf7; background: #fffdf7; box-shadow: 0 0 0 .5px #2a180a4d, 0 2px 5px #2a180a59; }
+.photo img { display: block; width: 100%; height: 100%; }
+.photo.gone img { display: none; }
+.photo.gone::before { content: "This picture is missing on this device"; position: absolute; inset: 0; display: grid; place-items: center; color: #6d5a43; }
+.photo-grip { position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; }
+.picture:hover .photo-grip { background: linear-gradient(135deg, transparent 50%, #fffdf7 50%), linear-gradient(135deg, transparent 50%, #6b5633 50%); background: linear-gradient(135deg, transparent 52%, #fffdf7 52% 58%, #6b5633 58% 64%, #fffdf7 64% 72%, #6b5633 72% 78%, #fffdf7 78%); }
+
+/* The tint stops at each page's edge: 960px of page, then a 210px gap. --from is set in paper.ts. */
+.flow pre { margin: 0; padding: 0 12px 0 16px; font: 15.5px/var(--line) "JetBrains Mono", monospace; white-space: pre-wrap; tab-size: 2; --code: color-mix(in srgb, var(--sheet) 86%, #9a7446);
+  background: linear-gradient(90deg, var(--margin) 3px, var(--code) 3px);
+  mask: linear-gradient(#000 0 960px, transparent 0) 0 var(--from, 0) / 100% 1170px; }
+.flow pre code::after, .flow pre .empty-line::before { content: ""; display: inline-block; width: 1px; height: 0; }
+/* An empty box needs the editor's own line break to hold the cursor. Otherwise it would add a line. */
+.flow pre code:has(> br:only-child)::after { content: none; }
+.flow pre .ProseMirror-trailingBreak:not(:only-child) { display: none; }
+.flow :not(pre) > code { padding: 0 .2em; border-radius: 3px; background: color-mix(in srgb, var(--sheet) 85%, var(--ink)); font-family: "JetBrains Mono", monospace; font-size: .76em; }
+
+/* Rows are separate boxes, so a long table continues on the next page between two rows. */
+.flow :is(.tableWrapper, table, tbody) { display: block; min-width: 0 !important; width: 100%; }
+.flow colgroup { display: none; }
+/* The fixed width matters: without it, a row would shrink to nothing and slip into a page gap. */
+.flow tr { display: grid; width: 100%; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-height: 900px; }
+.flow :is(td, th) { position: relative; padding: 0 8px; text-align: left; font-weight: 400; box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--ink) 60%, transparent); }
+.flow th { background: color-mix(in srgb, var(--marker) 30%, transparent); font-weight: 700; }
+.flow :is(td, th) p { position: relative; top: var(--dy-p); }
+.flow .selectedCell { background: var(--select); }
+.ProseMirror-gapcursor { position: relative; }
+
+.formula-list { max-height: 56vh; overflow-y: auto; }
+.modal .formula-list button { display: flex; align-items: center; gap: 18px; width: 100%; height: auto; min-height: 52px; padding: 8px 10px; border: 0; border-bottom: 1px solid #b7a5844d; border-radius: 0; background: none; text-align: left; }
+.modal .formula-list button:hover, .modal .formula-list button:focus-visible { background: #f0e2c5; }
+.formula-list b { flex: none; width: 74px; font: 18px "Patrick Hand"; }
+.formula-list button > span { overflow: hidden; font-size: 18px; }
+
+.formula math-field::part(virtual-keyboard-toggle), .formula math-field::part(menu-toggle) { display: none; }
+.symbols { position: absolute; left: 96px; z-index: 12; display: flex; flex-wrap: wrap; gap: 1px; width: 642px; padding: 5px; border-radius: 6px; background: #faf2df; color: #3a2b1b; box-shadow: 0 1px 2px #0006, 0 8px 22px #0006; }
+.symbols button { display: grid; place-items: center; min-width: 30px; height: 34px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: inherit; font-size: 15px; cursor: pointer; }
+.symbols button:nth-child(-n+11) { font-size: 12px; min-width: 39px; }
+.symbols button:hover { background: #ecdcbd; }
