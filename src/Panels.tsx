@@ -132,7 +132,7 @@ export function CopyChoices({ attempt }: { attempt: (job: () => Promise<void>) =
       <button disabled={!folderSupported} onClick={() => attempt(chooseFolder)}>Save to a folder</button>
       <small className="choice-hint">
         {driveReady ? 'The app only sees the files it makes itself, not the rest of your Drive.' : "Google Drive isn't connected to this app yet. It needs a one-time setup by the app's owner."}
-        {!folderSupported && " This browser can't save to folders."}
+        {!folderSupported && " This browser can't save to folders. To use that, open this site in Microsoft Edge or Google Chrome on a computer."}
       </small>
     </>
   )
