@@ -133,6 +133,8 @@ export function RightClick({ editor, actions, covering, onPaste, say }: {
   if (some && !atom && box !== 'codeBlock') items.push(
     { label: editor.isActive('highlight') ? 'Remove highlight' : 'Highlight', keys: 'Ctrl+Shift+H', gap: true, run: () => run().toggleHighlight().run() },
     { label: editor.isActive('bold') ? 'Remove bold' : 'Bold', keys: 'Ctrl+B', run: () => run().toggleBold().run() },
+    { label: editor.isActive('italic') ? 'Remove italic' : 'Italic', keys: 'Ctrl+I', run: () => run().toggleItalic().run() },
+    { label: editor.isActive('underline') ? 'Remove underline' : 'Underline', keys: 'Ctrl+U', run: () => run().toggleUnderline().run() },
   )
   if (some && box !== 'codeBlock') items.push(
     { ...actions.answer, label: isAnswer(editor) ? 'Not an answer' : 'Mark as an answer', gap: true },

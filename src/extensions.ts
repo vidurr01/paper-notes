@@ -4,6 +4,7 @@ import StarterKit from '@tiptap/starter-kit'
 import HardBreak from '@tiptap/extension-hard-break'
 import Highlight from '@tiptap/extension-highlight'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { Align } from './align'
 import { Answer } from './answers'
 import { blocks } from './blocks'
 
@@ -40,6 +41,7 @@ export const extensions = [
   ...blocks,
   Highlight,
   Answer,
+  Align,
   TaskList,
   TaskItem.configure({ nested: true }).extend({
     addKeyboardShortcuts() {

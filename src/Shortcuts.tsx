@@ -4,6 +4,7 @@ type Keys = [what: string, keys: string]
 const TEXT: Keys[] = [
   ['Bold', 'Ctrl+B'], ['Italic', 'Ctrl+I'], ['Underline', 'Ctrl+U'], ['Strike through', 'Ctrl+Shift+S'], ['Highlight', 'Ctrl+Shift+H'],
   ['Big, medium, small heading', 'Ctrl+Alt+1, 2, 3'], ['Back to normal text', 'Ctrl+Alt+0'],
+  ['Align left, center, right', 'Ctrl+Shift+L, E, R'],
   ['Numbered list', 'Ctrl+Shift+7'], ['Bullets', 'Ctrl+Shift+8'], ['Checkboxes', 'Ctrl+Shift+9'], ['Tick a checkbox', 'Ctrl+Enter'],
 ]
 const EDIT: Keys[] = [

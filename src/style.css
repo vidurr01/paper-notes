@@ -31,7 +31,7 @@ button, select { font: inherit; color: inherit; }
 /* Small, quiet controls */
 .toolbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 5px 12px; background: var(--bar); border-bottom: 1px solid var(--bar-line); box-shadow: 0 2px 6px #1e0f0533; }
 .toolbar i { width: 1px; height: 18px; margin: 0 4px; background: currentColor; opacity: .25; }
-.toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 7px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 5px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .toolbar button:hover:enabled { background: color-mix(in srgb, var(--bar-on) 55%, transparent); }
 .toolbar button[aria-pressed="true"] { background: var(--bar-on); }
 .toolbar button:disabled { opacity: .35; cursor: default; }

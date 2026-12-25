@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
+import { setSide, sideOf, type Side } from './align'
 import { coverAnswers, hasAnswers, toggleAnswer } from './answers'
 import { byOrder, plural, useApp } from './app-context'
 import { insertBlock, insertCode, insertFormula, insertTable } from './blocks'
@@ -155,7 +156,7 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
           const line = document.createRange()
           line.selectNodeContents(p)
           const first = line.getClientRects()[0] ?? p.getBoundingClientRect()
-          if (event.clientX > p.getBoundingClientRect().left || event.clientY > first.bottom + 6) return false
+          if (event.clientX > first.left || event.clientX < first.left - 34 || event.clientY > first.bottom + 6) return false
           event.preventDefault()
           const $pos = view.state.doc.resolve(view.posAtDOM(p, 0))
           const depth = $pos.depth - 1
@@ -678,6 +679,12 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
   )
 }
 
+const SIDES: Record<Side, [name: string, keys: string, icon: string]> = {
+  left: ['Left', 'Ctrl+Shift+L', 'M2.5 4h11M2.5 8h7M2.5 12h9'],
+  center: ['Center', 'Ctrl+Shift+E', 'M2.5 4h11M4.5 8h7M3.5 12h9'],
+  right: ['Right', 'Ctrl+Shift+R', 'M2.5 4h11M6.5 8h7M4.5 12h9'],
+}
+
 function Toolbar({ editor, font, size, setFont, setSize, paper, setPaper, inserts, tools, showKeys, children }: {
   editor: Editor; font: FontId; size: SizeId
   setFont: (f: FontId) => void; setSize: (s: SizeId) => void
@@ -690,11 +697,13 @@ function Toolbar({ editor, font, size, setFont, setSize, paper, setPaper, insert
       h1: e.isActive('heading', { level: 1 }), h2: e.isActive('heading', { level: 2 }), h3: e.isActive('heading', { level: 3 }),
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), highlight: e.isActive('highlight'),
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), table: e.isActive('table'),
+      side: sideOf(e),
       undo: e.can().undo(), redo: e.can().redo(),
     }),
   })
   const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItem[] } | null>(null)
   const run = () => editor.chain().focus()
+  const sideItems = (Object.keys(SIDES) as Side[]).map((s): MenuItem => ({ label: SIDES[s][0], keys: SIDES[s][1], on: on.side === s, run: () => setSide(editor, s) }))
   const tableItems: MenuItem[] = [
     { label: 'Add row below', keys: 'Tab in last cell', run: () => run().addRowAfter().run() },
     { label: 'Add column to the right', run: () => run().addColumnAfter().run() },
@@ -724,6 +733,10 @@ function Toolbar({ editor, font, size, setFont, setSize, paper, setPaper, insert
       {B('U', 'Underline (Ctrl+U)', on.underline, () => run().toggleUnderline().run())}
       {B('Mark', 'Highlighter (Ctrl+Shift+H)', on.highlight, () => run().toggleHighlight().run())}
       <i />
+      <button
+        aria-haspopup="menu" title="Align the text" aria-label={`Align: ${SIDES[on.side ?? 'left'][0]}`} disabled={!on.side}
+        onMouseDown={(e) => e.preventDefault()} onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect(), items: sideItems })}
+      ><Icon d={SIDES[on.side ?? 'left'][2]} size={16} /><Icon d="M4 6.5 8 10.5l4-4" size={11} /></button>
       {B('•', 'Bullets (Ctrl+Shift+8)', on.bullet, () => run().toggleBulletList().run())}
       {B('1.', 'Numbered list (Ctrl+Shift+7)', on.ordered, () => run().toggleOrderedList().run())}
       {B('☑', 'Checkboxes (Ctrl+Shift+9)', on.task, () => run().toggleTaskList().run())}

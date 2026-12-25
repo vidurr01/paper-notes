@@ -420,3 +420,86 @@ test('shortcuts: the i button lists them all, and the listed ones work', async (
     await page.keyboard.press('Control+Alt+0')
   }
 })
+
+test('alignment: menu, shortcuts, Enter, checkboxes, tables, page ends, reload and PDF', async ({ page }) => {
+  await openWith(page, [line('Title'), line('A checkbox'), ...Array.from({ length: 40 }, (_, i) => line(`Line ${i} `.repeat(14).trim()))])
+  const side = (n: number) => editor(page).locator('p, h1').nth(n).evaluate((e) => getComputedStyle(e).textAlign.replace('start', 'left'))
+  await editor(page).locator('p').first().click()
+  await button(page, 'Align: Left').click()
+  await item(page, 'Center').click()
+  await expect(button(page, 'Align: Center')).toBeVisible()
+  await page.keyboard.press('Control+Alt+1') // turning it into a heading keeps it centered
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Second title')
+  expect([await side(0), await side(1), await side(2)]).toEqual(['center', 'center', 'left'])
+  // A centered checkbox moves with its words, and can still be ticked
+  await editor(page).locator('p').first().click()
+  await page.keyboard.press('Control+Shift+Digit9')
+  await page.keyboard.press('Control+Shift+e')
+  const words = await editor(page).locator('li p').evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return { x: b.left, y: b.top + b.height / 2 } })
+  await page.mouse.click(words.x - 20, words.y)
+  await expect(editor(page).locator('li[data-checked="true"]')).toHaveCount(1)
+  // Everything at once, over two pages: still on the rules and off the page gap
+  await page.keyboard.press('Control+a')
+  for (const [key, want] of [['r', 'right'], ['e', 'center']]) {
+    await page.keyboard.press(`Control+Shift+${key}`)
+    await settle(page)
+    expect(await side(20)).toBe(want)
+    await expect(button(page, `Align: ${want[0].toUpperCase()}${want.slice(1)}`)).toBeEnabled()
+    expect((await checkLines(page)).bad).toEqual([])
+  }
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.screenshot({ path: `${SHOTS}/align.png` })
+  await saved(page)
+  await page.reload()
+  await ready(page)
+  await settle(page)
+  expect(await side(20)).toBe('center')
+  const screen = await places(page, false)
+  await page.evaluate(() => { window.print = () => {} })
+  await page.keyboard.press('Control+p')
+  await button(page, 'Continue').click()
+  await expect(page.locator('.print')).toHaveCount(1)
+  await page.emulateMedia({ media: 'print' })
+  expect(await places(page, true)).toEqual(screen)
+  await page.emulateMedia({ media: null })
+  await expect(async () => { // the print window needs a moment to open before it can close
+    await page.evaluate(() => dispatchEvent(new Event('afterprint')))
+    expect(await page.locator('.print').count()).toBe(0)
+  }).toPass()
+  // One table cell
+  await editor(page).locator('p').last().click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Control+Shift+l')
+  await page.keyboard.press('Alt+b')
+  await page.keyboard.type('Cell')
+  await page.keyboard.press('Control+Shift+r')
+  expect(await editor(page).locator('th p').evaluateAll((all) => all.map((e) => getComputedStyle(e).textAlign))).toEqual(['right', 'left', 'left'])
+  // Text from Google Docs and Word brings its alignment
+  await page.keyboard.press('Control+End')
+  await expect.poll(() => page.evaluate(() => !!getSelection()!.anchorNode!.parentElement!.closest('table'))).toBe(false)
+  await page.waitForTimeout(100)
+  await editor(page).evaluate((e) => {
+    const data = new DataTransfer()
+    data.setData('text/html', '<p style="text-align:center">From Docs</p><p align="right">From Word</p><p style="text-align:justify">From a site</p>')
+    e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  for (const [text, want] of [['From Docs', 'center'], ['From Word', 'right'], ['From a site', 'left']])
+    expect(await editor(page).locator('p', { hasText: text }).evaluate((e) => getComputedStyle(e).textAlign.replace('start', 'left'))).toBe(want)
+})
+
+test('right click: bold, italic and underline', async ({ page }) => {
+  await openWith(page, [line('Word')])
+  const p = editor(page).locator('p').first()
+  await p.dblclick({ position: { x: 20, y: 15 } })
+  for (const [name, tag] of [['Bold', 'strong'], ['Italic', 'em'], ['Underline', 'u']]) {
+    await p.click({ button: 'right', position: { x: 20, y: 15 } })
+    await item(page, name).click()
+    await expect(p.locator(tag)).toHaveText('Word')
+    await p.click({ button: 'right', position: { x: 20, y: 15 } })
+    await item(page, `Remove ${name.toLowerCase()}`).click()
+    await expect(p.locator(tag)).toHaveCount(0)
+  }
+})
