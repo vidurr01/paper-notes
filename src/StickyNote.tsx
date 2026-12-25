@@ -303,7 +303,11 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
             placeholder={editing ? 'Write here' : ''}
             onFocus={() => setEditing(true)}
             onBlur={() => setEditing(false)}
-            onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return
+              e.currentTarget.blur()
+              if (!e.currentTarget.value.trim()) onDelete(note.id) // an empty note wasn't wanted
+            }}
             onChange={(e) => onChange(note.id, { text: e.target.value })}
           />
         </div>

@@ -1,7 +1,9 @@
-import { Node, nodeInputRule, type Editor, type JSONContent } from '@tiptap/core'
+import { Extension, Node, nodeInputRule, type Editor, type JSONContent } from '@tiptap/core'
 import CodeBlock from '@tiptap/extension-code-block'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state'
+import type { Node as DocNode } from '@tiptap/pm/model'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { MathfieldElement } from 'mathlive'
 import { allFormulas, findFormula, formulaLabel } from './formulas'
@@ -36,6 +38,66 @@ const SYMBOLS: [string, string, string][] = [
   ['\\vec{v}', 'Vector', '\\vec{#0}'], ['\\begin{bmatrix}a&b\\\\c&d\\end{bmatrix}', 'Matrix', '\\begin{bmatrix}#?&#?\\\\#?&#?\\end{bmatrix}'],
   ...['times', 'pm', 'neq', 'le', 'ge', 'approx', 'to', 'infty', 'degree', 'pi', 'theta', 'omega', 'alpha', 'beta', 'lambda', 'mu', 'rho', 'sigma', 'tau', 'phi', 'epsilon', 'eta', 'Delta', 'Omega', 'nabla'].map((n): [string, string, string] => [`\\${n}`, n, `\\${n}`]),
 ]
+
+/** What people call each box. */
+export const BOX_NAMES: Record<string, string> = { formula: 'formula', image: 'picture', table: 'table', codeBlock: 'code box' }
+/** Which box in the text this is on the page. */
+export function boxAt(editor: Editor, dom: HTMLElement) {
+  let found: { pos: number; node: DocNode } | undefined
+  editor.state.doc.descendants((node, pos) => {
+    if (found) return false
+    if (!(node.type.name in BOX_NAMES)) return !node.isTextblock
+    if (editor.view.nodeDOM(pos) === dom) found = { pos, node }
+    return false
+  })
+  return found
+}
+export function deleteBox(editor: Editor, pos: number) {
+  const { doc } = editor.state
+  const tr = closeHistory(editor.state.tr) // its own step, so undo brings it back
+  tr.delete(pos, pos + doc.nodeAt(pos)!.nodeSize)
+  editor.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(pos, tr.doc.content.size)), -1)))
+  editor.view.focus()
+}
+/** Changes a box nobody wrote in back into an empty line. */
+function cancelBox(editor: Editor, pos: number) {
+  const { tr, doc, schema } = editor.state
+  const end = pos + doc.nodeAt(pos)!.nodeSize
+  const next = doc.resolve(end).nodeAfter
+  if (next?.type.name === 'paragraph' && !next.content.size) tr.delete(pos, end) // that line is already there
+  else tr.replaceWith(pos, end, schema.nodes.paragraph.create())
+  editor.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(pos))).scrollIntoView())
+  editor.view.focus()
+}
+/** Esc removes an empty box, and steps out below one with something in it. */
+const EscapeBox = Extension.create({
+  name: 'escapeBox',
+  addKeyboardShortcuts: () => ({
+    Escape: ({ editor }) => {
+      const { selection, tr, schema } = editor.state
+      if (selection instanceof NodeSelection) {
+        if (selection.node.type.name !== 'formula' || selection.node.attrs.latex) return false
+        cancelBox(editor, selection.from)
+        return true
+      }
+      const { $from } = selection
+      for (let d = $from.depth; d > 0; d--) {
+        const box = $from.node(d)
+        if (!(box.type.name in BOX_NAMES)) continue
+        let written = !!box.textContent.trim()
+        box.descendants((n) => void (written ||= n.isInline && !n.isText))
+        if (!written) cancelBox(editor, $from.before(d))
+        else {
+          const after = $from.after(d)
+          if (!tr.doc.resolve(after).nodeAfter) tr.insert(after, schema.nodes.paragraph.create())
+          editor.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(after))).scrollIntoView())
+        }
+        return true
+      }
+      return false
+    },
+  }),
+})
 
 let openNext = '' // a formula that was just added opens for writing
 
@@ -138,7 +200,7 @@ export const Formula = Node.create({
       const f = (field = new MathfieldElement())
       f.value = now.attrs.latex
       f.setAttribute('aria-label', 'Formula')
-      f.placeholder = '\\text{Type here, for example x/2 or sqrt}'
+      f.placeholder = '\\text{Type here, like x/2 or sqrt. Esc cancels}'
       math.classList.remove('blank')
       math.style.fontSize = ''
       math.replaceChildren(f)
@@ -169,7 +231,10 @@ export const Formula = Node.create({
         } else if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey && f.mode !== 'latex')) {
           e.preventDefault()
           e.stopPropagation()
-          leave(true)
+          const pos = getPos()
+          if (f.value.trim() || pos === undefined) return leave(true)
+          done()
+          cancelBox(editor, pos)
         }
       }, { capture: true })
       f.addEventListener('move-out', (e) => {
@@ -365,7 +430,7 @@ export const Code = CodeBlock.extend({
 }).configure({ enableTabIndentation: true, tabSize: 2 })
 
 const cell = { content: 'paragraph+' }
-export const blocks = [Formula, FormulaRef, Picture, Code, Table.configure({ resizable: false }), TableRow, TableHeader.extend(cell), TableCell.extend(cell)]
+export const blocks = [EscapeBox, Formula, FormulaRef, Picture, Code, Table.configure({ resizable: false }), TableRow, TableHeader.extend(cell), TableCell.extend(cell)]
 
 /** Puts a block on its own line: in place of an empty line, or after the block being written. */
 export function insertBlock(editor: Editor, block: JSONContent, at?: number) {

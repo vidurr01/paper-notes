@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { byOrder, moved, useApp } from './app-context'
+import type { Heading } from './Notebook'
 import { newId, putItems, type Notebook, type Section } from './storage'
 import { DOTS, Icon, Menu } from './ui'
 
 /** The index card beside the page: every lecture in this notebook. */
-export function Contents({ book, open, narrow }: { book: Notebook; open?: string; narrow: () => void }) {
+export function Contents({ book, open, outline, narrow }: { book: Notebook; open?: string; outline: Heading[]; narrow: () => void }) {
   const app = useApp()
   const [naming, setNaming] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ s: Section; at: DOMRect } | null>(null)
@@ -60,6 +61,13 @@ export function Contents({ book, open, narrow }: { book: Notebook; open?: string
               <button className="title" aria-current={s.id === open ? 'page' : undefined} onDoubleClick={() => setNaming(s.id)} onClick={() => { if (s.id !== open) app.go(book.id, s.id); narrow() }}>{s.title}</button>
             )}
             <button className="more" aria-label={`Options for ${s.title}`} onClick={(e) => setMenu({ s, at: e.currentTarget.getBoundingClientRect() })}><Icon d={DOTS} /></button>
+            {s.id === open && outline.length > 0 && (
+              <div className="outline" role="group" aria-label="Headings in this lecture">
+                {outline.map((h) => (
+                  <button key={h.block} className={`level-${h.level}`} title={h.text} onClick={() => { app.jumpTo(book.id, { section: s.id, block: h.block }); narrow() }}>{h.text}</button>
+                ))}
+              </div>
+            )}
           </li>
         ))}
       </ol>

@@ -191,7 +191,7 @@ function Desk({ initial }: { initial: Loaded }) {
         <Modal title={question.title} onClose={() => answer(false)}>
           <p>{question.body}</p>
           <div className="answers">
-            <button autoFocus onClick={() => answer(false)}>Cancel</button>
+            <button data-start onClick={() => answer(false)}>Cancel</button>
             <button className={question.danger ? 'main danger' : 'main'} onClick={() => answer(true)}>{question.yes}</button>
           </div>
         </Modal>

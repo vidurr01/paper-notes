@@ -13,7 +13,7 @@ export function FormulaPicker({ onPick, onClose }: { onPick: (id: string) => voi
       {!list.length && <p>This notebook has no formulas yet. Add one with Insert, or press Alt+M.</p>}
       <div className="formula-list">
         {list.map((f, i) => (
-          <button key={f.id} autoFocus={!i} onClick={() => onPick(f.id)}>
+          <button key={f.id} data-start={i ? undefined : true} onClick={() => onPick(f.id)}>
             <b>{f.label}</b>
             <span dangerouslySetInnerHTML={{ __html: draw && f.latex ? draw(f.latex) : '' }} />
           </button>

@@ -87,6 +87,53 @@ test('notebooks: make, rename, reorder, delete, restore', async ({ page }) => {
   expect([d.notebooks.length, d.sections.length, d.contents.length]).toEqual([2, 2, 2])
 })
 
+test('windows open with the cursor where you type', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'New notebook').click()
+  await expect(page.getByLabel('Name')).toBeFocused()
+  await page.keyboard.type('Maths')
+  await page.keyboard.press('Enter')
+  await ready(page)
+  await page.locator('.toolbar').getByRole('button', { name: 'Shelf' }).click()
+  expect(await books(page)).toEqual(['Maths'])
+  await bookMenu(page, 'Maths', 'Rename or change cover')
+  await expect(page.getByLabel('Name')).toBeFocused()
+  await page.keyboard.type(' 2')
+  await expect(page.getByLabel('Name')).toHaveValue('Maths 2')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByLabel('Search for')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await bookMenu(page, 'Maths', 'Delete')
+  await expect(button(page, 'Cancel')).toBeFocused()
+})
+
+test('long course names never break inside a word', async ({ page }) => {
+  await page.goto('/')
+  const names = ['Thermodynamics', 'Electromagnetism', 'Microelectronics', 'MATHEMATICS', 'Electro-mechanical Systems', 'Telecommunications', 'Maths']
+  const d = library(false, true)
+  d.notebooks = names.map((name, i) => ({ id: `x${i}`, name, cover: i, order: i, created: 1 }))
+  d.sections = []
+  d.contents = []
+  await restore(page, d)
+  await expect(page.locator('.cell[data-book]')).toHaveCount(names.length)
+  const broken = () => page.locator('.cell .book-label b').evaluateAll((all) => all.flatMap((b) => {
+    const text = b.firstChild!
+    return [...text.textContent!.matchAll(/[^\s-]+/g)].filter((m) => {
+      const r = document.createRange()
+      r.setStart(text, m.index)
+      r.setEnd(text, m.index + m[0].length)
+      return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size !== 1
+    }).map((m) => m[0])
+  }))
+  await expect.poll(broken).toEqual([])
+  await page.reload()
+  await expect(page.locator('.cell[data-book]')).toHaveCount(names.length)
+  await expect.poll(broken).toEqual([])
+  await expect(page.locator('[data-book="Maths"] .book-label b')).toHaveCSS('font-size', '18px')
+  await page.screenshot({ path: `${SHOTS}/shelf-long-names.png` })
+})
+
 test('lectures: add, rename, reorder, delete, undo, restore', async ({ page }) => {
   await open(page)
   await button(page, 'New lecture').click()
@@ -275,6 +322,25 @@ test('search finds text and sticky notes everywhere and jumps to them', async ({
   await page.keyboard.press('Control+k')
   await box.fill('zebra')
   await expect(page.getByText('Nothing found')).toBeVisible()
+})
+
+test('search: Enter pressed before the notes have been read still opens the result', async ({ page }) => {
+  await open(page, 'long')
+  // All in one go, so the browser has no chance to answer with the notes in between.
+  const early = await page.evaluate(async () => {
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', ctrlKey: true }))
+    let box: HTMLInputElement | null = null
+    for (let i = 0; i < 1000 && !box; i++) { await Promise.resolve(); box = document.querySelector('.search-box') }
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'topic 21')
+    box!.dispatchEvent(new Event('input', { bubbles: true }))
+    await Promise.resolve()
+    const none = !document.querySelector('.hits button')
+    box!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    return none
+  })
+  expect(early, 'no results yet when Enter was pressed').toBe(true)
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await expect.poll(async () => (await page.evaluate(() => getSelection()!.toString())).toLowerCase()).toBe('topic 21')
 })
 
 test('sticky notes: rotate, duplicate, layers, attach to text', async ({ page }) => {

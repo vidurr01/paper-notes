@@ -30,7 +30,7 @@ button, select { font: inherit; color: inherit; }
 
 /* Small, quiet controls */
 .toolbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 5px 12px; background: var(--bar); border-bottom: 1px solid var(--bar-line); box-shadow: 0 2px 6px #1e0f0533; }
-.toolbar i { width: 1px; height: 18px; margin: 0 6px; background: currentColor; opacity: .25; }
+.toolbar i { width: 1px; height: 18px; margin: 0 4px; background: currentColor; opacity: .25; }
 .toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 7px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .toolbar button:hover:enabled { background: color-mix(in srgb, var(--bar-on) 55%, transparent); }
 .toolbar button[aria-pressed="true"] { background: var(--bar-on); }
@@ -47,6 +47,7 @@ button, select { font: inherit; color: inherit; }
 /* Paper */
 .sheets { position: relative; margin: 38px auto 90px; }
 .page {
+  content-visibility: auto; /* sheets off the screen are skipped, which keeps typing quick in very long lectures */
   position: absolute; left: 0; width: 100%; border-radius: 2px 3px 3px 2px; background-color: var(--sheet);
   /* top to bottom: grain, darker edges, margin line, ruling */
   background-image: var(--grain), linear-gradient(90deg, var(--edge), transparent 34px calc(100% - 26px), var(--edge)), linear-gradient(var(--edge), transparent 26px calc(100% - 30px), var(--edge)), var(--side, none), var(--ruling, none);
@@ -121,6 +122,41 @@ html[data-look="linen"] .page::after {
 }
 .flow li[data-checked="true"] > div > p:first-child::before { background: var(--soft-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3.5 4L13 4' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E"); }
 .flow li[data-checked="true"] > div > p { color: var(--soft-ink); }
+
+/* Pen drawings: above the text, under the sticky notes */
+.ink { position: absolute; left: 0; top: 0; z-index: 4; overflow: visible; pointer-events: none; }
+.ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .92; }
+.pen-pad { position: absolute; inset: 0; z-index: 10; cursor: crosshair; touch-action: none; }
+.pen-pad.eraser { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='7' fill='%23fffb' stroke='%23432b20'/%3E%3C/svg%3E") 10 10, crosshair; }
+/* A small bar at the bottom while the pen is out, or while studying */
+.float-bar { position: fixed; left: 50%; bottom: 16px; z-index: 21; display: flex; align-items: center; gap: 3px; translate: -50% 0; padding: 5px 8px; border: 1px solid var(--bar-line); border-radius: 7px; background: var(--bar); box-shadow: 0 2px 5px #0005, 0 8px 22px #0005; }
+.float-bar button { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 7px; border: 0; border-radius: 5px; background: none; cursor: pointer; }
+.float-bar button:hover:enabled { background: color-mix(in srgb, var(--bar-on) 55%, transparent); }
+.float-bar button[aria-pressed="true"] { background: var(--bar-on); }
+.float-bar button:disabled { opacity: .4; cursor: default; }
+.float-bar i { width: 1px; height: 20px; margin: 0 5px; background: currentColor; opacity: .25; }
+.float-bar b { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff9; }
+.float-bar b.tip { background: currentColor; box-shadow: none; }
+.float-bar span { padding: 0 8px; }
+
+/* Answers: a quiet dotted line while writing, a strip of tape while studying */
+.answer { text-decoration: underline dotted 1.5px color-mix(in srgb, var(--margin) 85%, var(--ink)); text-underline-offset: 4px; }
+.covered, .covered * { color: transparent !important; text-decoration-color: transparent !important; }
+.covered::selection, .covered *::selection { color: transparent !important; }
+.answer:has(.covered) { text-decoration-color: transparent; }
+.covered { cursor: pointer; }
+.flow span.covered { background: linear-gradient(#fff6, transparent 25% 80%, #0000001f), repeating-linear-gradient(90deg, #0000000a 0 2px, transparent 2px 5px), var(--strip); border-radius: 2px 3px 2px 4px; box-shadow: 0 1px 2px #2a180a59; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.flow span.covered * { background: none !important; }
+html { --strip: #e3cf9b; }
+html[data-look="lamplight"] { --strip: #cfa977; }
+html[data-look="linen"] { --strip: #b9c9b4; }
+.flow span.shown { background: color-mix(in srgb, var(--strip) 35%, transparent); cursor: pointer; }
+:is(.formula, .picture).covered > * { visibility: hidden; }
+:is(.formula, .picture).covered > .formula-label { visibility: visible; color: #3a2d1c !important; pointer-events: none; }
+:is(.formula, .picture)[class~="covered"]::after { content: ""; position: absolute; inset: 7px 2px 3px; border-radius: 2px 4px 3px 5px; background: linear-gradient(#fff5, transparent 20% 85%, #0000001a), repeating-linear-gradient(90deg, #0000000a 0 2px, transparent 2px 5px), var(--strip); box-shadow: 0 1px 3px #2a180a66; }
+.picture.covered { position: relative; }
+.formula.covered > .formula-label { z-index: 1; }
+:is(.formula, .picture).shown { cursor: pointer; }
 
 /* Sticky notes: a separate layer above the text */
 .note-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
@@ -232,6 +268,13 @@ html[data-look="linen"] { --select: #bfd3c4; }
 .modal button.plain { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; background: none; }
 .modal { width: 500px; max-width: calc(100vw - 40px); max-height: calc(100vh - 60px); margin: 8vh auto auto; padding: 0; border: 0; border-radius: 4px; color: #3a2b1b; background: url(./textures/paper-smooth.webp) 0 0 / 600px #faf2df; box-shadow: 0 2px 4px #0005, 0 24px 60px #000a; }
 .modal.wide { width: 660px; }
+.modal .shortcuts { columns: 2; column-gap: 34px; }
+.modal .shortcuts section { break-inside: avoid; padding: 10px 0 12px; border: 0; }
+.modal .shortcuts p { margin: 0 0 4px; color: #6d5a43; }
+.shortcuts dl { margin: 0; }
+.shortcuts dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 0; border-bottom: 1px solid #b7a5844d; }
+.shortcuts dd { margin: 0; white-space: nowrap; }
+.shortcuts kbd { font: 12.5px "Segoe UI", sans-serif; color: #6d5a43; }
 .modal::backdrop { background: #1b0f0799; }
 .modal-body { padding: 20px 24px 24px; }
 .modal header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
@@ -252,6 +295,10 @@ html[data-look="linen"] { --select: #bfd3c4; }
 .menu kbd { margin-left: 22px; font: 12px "Segoe UI", sans-serif; color: #6d5a43; }
 .menu button svg { margin-left: 8px; }
 .menu .danger { color: #97301f; }
+.menu .gap { position: relative; margin-top: 9px; }
+.menu .gap::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; height: 1px; background: #3a2b1b2e; }
+.menu .gap:first-child { margin-top: 0; }
+.menu .gap:first-child::before { content: none; }
 .fatal button { margin-top: 6px; }
 
 .look-choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -302,7 +349,7 @@ html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760p
 /* Elastic band */
 .book::after { content: ""; position: absolute; right: 15px; top: -1px; bottom: -1px; width: 7px; background: linear-gradient(90deg, #0008, #0004 40%, #0009); box-shadow: 1px 0 2px #0006; }
 .book-label { position: absolute; left: 32px; right: 30px; top: 38px; min-height: 74px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 7px 5px; border-radius: 2px; background: url(./textures/paper-smooth.webp) 0 0 / 300px #f8efd9; box-shadow: 0 0 0 1.5px #f8efd9, inset 0 0 0 1px #8b6f4866, 0 1px 3px #0008; color: #35281a; }
-.book-label b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font: var(--name, 18px)/1.12 "Patrick Hand"; overflow-wrap: break-word; }
+.book-label b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font: 18px/1.12 "Patrick Hand"; overflow-wrap: break-word; }
 .book-label small { font: 14px "Patrick Hand"; color: #6d5a43; }
 .book-more { position: absolute; right: 18px; top: 24px; z-index: 2; display: grid; place-items: center; width: 28px; height: 24px; border: 0; border-radius: 5px; background: #faf2df; color: #3a2b1b; opacity: 0; cursor: pointer; }
 .cell:hover .book-more, .book-more:focus-visible { opacity: 1; }
@@ -364,6 +411,10 @@ html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760p
 .form-ref { padding: 0 1px; color: color-mix(in srgb, var(--margin) 55%, var(--ink)); cursor: pointer; }
 .form-ref.lost { color: var(--soft-ink); text-decoration: line-through; }
 
+/* The bin sits in the margin, beside the box it deletes */
+.box-bin { position: absolute; left: 744px; z-index: 6; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--soft-ink); cursor: pointer; }
+.box-bin:hover, .box-bin:focus-visible { background: color-mix(in srgb, #97301f 14%, transparent); color: #97301f; }
+
 .picture { justify-content: center; }
 .photo { position: relative; box-sizing: content-box; border: 5px solid #fffdf7; background: #fffdf7; box-shadow: 0 0 0 .5px #2a180a4d, 0 2px 5px #2a180a59; }
 .photo img { display: block; width: 100%; height: 100%; }
@@ -404,3 +455,51 @@ html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760p
 .symbols button { display: grid; place-items: center; min-width: 30px; height: 34px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: inherit; font-size: 15px; cursor: pointer; }
 .symbols button:nth-child(-n+11) { font-size: 12px; min-width: 39px; }
 .symbols button:hover { background: #ecdcbd; }
+
+/* ---- Headings of the open lecture, in the contents card ---- */
+.contents li:has(.outline) { flex-wrap: wrap; }
+.outline { width: 100%; padding: 0 4px 6px; }
+.outline button { display: block; width: 100%; padding: 2px 6px; overflow: hidden; border-radius: 3px; font: 15.5px/20px "Patrick Hand"; text-align: left; white-space: nowrap; text-overflow: ellipsis; }
+.outline button:hover { background: #0000000f; }
+.outline .level-1 { padding-left: 14px; }
+.outline .level-2 { padding-left: 26px; }
+.outline .level-3 { padding-left: 38px; opacity: .8; }
+
+.modal .formula-sheet section { padding: 12px 0 6px; border: 0; }
+.modal .formula-sheet section button { margin: 0; }
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 16px; padding: 0; border: 0; }
+.picks legend { padding: 0 0 6px; font-weight: 700; }
+.picks label { display: flex; gap: 9px; align-items: start; min-width: 0; padding: 10px 12px; border: 1px solid #8c6f4a80; border-radius: 5px; background: #fffaf0; cursor: pointer; }
+.picks label:has(:checked) { outline: 2px solid #74492a; }
+.picks .range { width: 100%; margin-top: 4px; padding: 4px 7px; border: 1px solid #8c6f4a80; border-radius: 4px; background: #fff; color: inherit; font: inherit; }
+.picks span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.picks small { display: block; color: #6d5a43; }
+
+/* ---- Paper for the printer or a PDF (see print.ts) ---- */
+.print-stage { position: absolute; left: -9999px; top: 0; height: 0; overflow: hidden; }
+.print { display: none; }
+.print-page { position: relative; width: 210mm; height: 296.9mm; overflow: hidden; break-after: page; background: var(--sheet); }
+.print-page:last-child { break-after: auto; }
+.print .page { content-visibility: visible; inset: 0; height: auto; border-radius: 0; box-shadow: none !important; }
+.print .answer { text-decoration: none; }
+.print pre { -webkit-mask: none !important; mask: none !important; }
+.print .soft-break::after, .print .formula-label { cursor: default; }
+.note-words { position: absolute; inset: 27px 6px 14px 14px; overflow: hidden; font: 19px/23px "Patrick Hand"; color: #3a2d1c; white-space: pre-wrap; overflow-wrap: anywhere; }
+html .plain-paper { --sheet: #fff; --ink: #1c1c1c; --soft-ink: #5a5a5a; --margin: #8a8a8a; --marker: #ffe98a; --grain: none; }
+.plain-paper .page { background: #fff !important; }
+.plain-paper .page::after { content: none !important; }
+.plain-paper .note-paper { border: 1px solid #777; border-radius: 2px; background: #fff; }
+.plain-paper .formula::before { background: #fff; box-shadow: 0 0 0 .75px #999; }
+@page { size: A4; margin: 0; }
+@page sheet { size: A4; margin: 16mm; }
+@media print {
+  html, body { background: #fff !important; min-width: 0; }
+  body::before { content: none; }
+  body:has(> .print) > :not(.print) { display: none !important; }
+  .print { display: block; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .formula-print { page: sheet; color: #1c1c1c; }
+  .formula-print h1 { margin: 0 0 8mm; font: 30px "Patrick Hand"; }
+  .formula-print h3 { margin: 6mm 0 2mm; font: 700 19px "Patrick Hand"; break-after: avoid; }
+  .formula-print .formula-list { max-height: none; overflow: visible; }
+  .formula-print button { display: flex; align-items: center; gap: 18px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid #ccc; background: none; color: inherit; text-align: left; break-inside: avoid; }
+}

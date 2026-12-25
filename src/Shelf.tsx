@@ -7,10 +7,16 @@ import { newId, putItems, type Notebook, type Section } from './storage'
 import { DOTS, Icon, Menu, Modal } from './ui'
 
 const CELL = 208
-/** Long words get smaller letters, so they don't break in the middle. */
-const nameSize = (name: string) => {
-  const longest = Math.max(...name.split(/\s+/).map((w) => w.length))
-  return `${longest > 14 ? 12.5 : longest > 11 ? 14.5 : 18}px`
+const FONT = '18px "Patrick Hand"'
+const LABEL = 87 // room for one line on the label, see .book-label
+const pen = document.createElement('canvas').getContext('2d')!
+/** Long words get smaller letters, measured so that they don't break in the middle. */
+function BookName({ name }: { name: string }) {
+  const [loaded, setLoaded] = useState(() => document.fonts.check(FONT))
+  useEffect(() => { if (!loaded) void document.fonts.load(FONT).finally(() => setLoaded(true)) }, [loaded])
+  pen.font = FONT
+  const widest = Math.max(...name.split(/\s+|(?<=-)/).map((w) => pen.measureText(w).width))
+  return <b style={{ fontSize: Math.max(10.5, Math.min(18, Math.floor((36 * LABEL) / widest) / 2)) }}>{name}</b>
 }
 
 export function Shelf() {
@@ -111,8 +117,8 @@ export function Shelf() {
                   onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(b.id) } }}
                   onDrop={(e) => { e.preventDefault(); if (drag) move(books.findIndex((x) => x.id === drag), i) }}
                 >
-                  <button className="book" style={{ ['--cover' as string]: COVERS[b.cover % COVERS.length], ['--name' as string]: nameSize(b.name) }} onClick={() => app.go(b.id)} aria-label={`Open ${b.name}`}>
-                    <span className="book-label"><b>{b.name}</b><small>{plural(lectures(b.id), 'lecture')}</small></span>
+                  <button className="book" style={{ ['--cover' as string]: COVERS[b.cover % COVERS.length] }} onClick={() => app.go(b.id)} aria-label={`Open ${b.name}`}>
+                    <span className="book-label"><BookName name={b.name} /><small>{plural(lectures(b.id), 'lecture')}</small></span>
                   </button>
                   <button className="book-more" aria-label={`Options for ${b.name}`} title="Options" onClick={(e) => setMenu({ book: b, at: e.currentTarget.getBoundingClientRect() })}><Icon d={DOTS} /></button>
                 </div>
@@ -143,9 +149,9 @@ function BookForm({ book, next, onSave, onClose }: { book: Notebook | null; next
   return (
     <Modal title={book ? 'Edit notebook' : 'New notebook'} onClose={onClose}>
       <form className="book-form" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave(name.trim(), cover) }}>
-        <div className="book" style={{ ['--cover' as string]: COVERS[cover], ['--name' as string]: nameSize(name) }} aria-hidden><span className="book-label"><b>{name || 'Course name'}</b></span></div>
+        <div className="book" style={{ ['--cover' as string]: COVERS[cover] }} aria-hidden><span className="book-label"><BookName name={name || 'Course name'} /></span></div>
         <div>
-          <label>Name<input autoFocus value={name} maxLength={60} placeholder="Course name" onChange={(e) => setName(e.target.value)} /></label>
+          <label>Name<input data-start value={name} maxLength={60} placeholder="Course name" onChange={(e) => setName(e.target.value)} /></label>
           <fieldset>
             <legend>Cover</legend>
             {COVERS.map((c, i) => (

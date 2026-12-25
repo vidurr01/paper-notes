@@ -8,11 +8,13 @@ export const Icon = ({ d, size = 14 }: { d: string; size?: number }) => (
 )
 export const DOTS = 'M3.5 8h.01M8 8h.01M12.5 8h.01'
 
+/** Opens with the cursor on the element marked data-start. React's autoFocus runs too early, while the window is still closed. */
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current!
     if (!d.open) d.showModal()
+    d.querySelector<HTMLElement>('[data-start]')?.focus()
     return () => d.close()
   }, [])
   return createPortal(
@@ -32,7 +34,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   )
 }
 
-export type MenuItem = { label: string; keys?: string; run: () => void; danger?: boolean; on?: boolean; disabled?: boolean }
+export type MenuItem = { label: string; keys?: string; run: () => void; danger?: boolean; on?: boolean; disabled?: boolean; gap?: boolean }
 
 export function Menu({ at, items, onClose }: { at: DOMRect; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -65,7 +67,7 @@ export function Menu({ at, items, onClose }: { at: DOMRect; items: MenuItem[]; o
       }}
     >
       {items.map((i) => (
-        <button key={i.label} role={i.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={i.on} disabled={i.disabled} className={i.danger ? 'danger' : ''} onClick={() => { onClose(); i.run() }}>
+        <button key={i.label} role={i.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={i.on} disabled={i.disabled} className={`${i.danger ? 'danger' : ''}${i.gap ? ' gap' : ''}`} onClick={() => { onClose(); i.run() }}>
           <span>{i.label}</span>{i.keys && <kbd>{i.keys}</kbd>}{i.on && <Icon d="M3 8.5 6.5 12 13 4.5" />}
         </button>
       ))}

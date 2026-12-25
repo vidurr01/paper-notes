@@ -1,21 +1,29 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
+import { coverAnswers, hasAnswers, toggleAnswer } from './answers'
 import { byOrder, plural, useApp } from './app-context'
 import { insertBlock, insertCode, insertFormula, insertTable } from './blocks'
+import { BoxBin, RightClick } from './BoxTools'
 import { Contents } from './Contents'
 import { canOpen, extensions } from './extensions'
 import { allowCopy, useCopy } from './copy'
 import { findFormula, formulaLabel, readOthers, renumber } from './formulas'
 import { FormulaPicker } from './FormulaPicker'
 import { addImage } from './images'
+import { bounds, fromCorner, touches, type Stroke } from './ink'
 import { alignFontToRules, FONTS, LINE, layoutPages, PAGE_H, PAGE_W, PAPERS, SIZES, STRIDE, TOP, type FontId, type PaperId, type SizeId } from './paper'
 import { cleanPaste } from './paste'
+import { InkLayer, Pen } from './Pen'
 import type { Jump } from './search'
 import { allContents, getContent, keepForLater, newId, putItems, type Content, type Note, type Notebook as Book, type Section } from './storage'
+import { Shortcuts } from './Shortcuts'
+import { FormulaSheet, PdfPanel } from './Study'
 import { COLOR_COUNT, NOTE_KEYS, StickyNote } from './StickyNote'
 import { Icon, Menu, type MenuItem } from './ui'
 
+/** A heading in the open lecture, and which block of text it is. */
+export type Heading = { text: string; level: number; block: number }
 type SaveState = 'saved' | 'saving' | 'failed'
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max)
 const WIDE = 1290 // room for the contents list beside the page
@@ -25,11 +33,13 @@ export function Notebook({ book, section, jump }: { book: Book; section: Section
   const [content, setContent] = useState<Content | null>(null)
   const [error, setError] = useState('')
   const [list, setList] = useState(innerWidth >= WIDE)
+  const [outline, setOutline] = useState<Heading[]>([])
   const id = section?.id
 
   useEffect(() => {
     let current = true
     setContent(null)
+    setOutline([])
     setError('')
     if (id)
       getContent(id).then(
@@ -45,14 +55,14 @@ export function Notebook({ book, section, jump }: { book: Book; section: Section
     return () => void (current = false)
   }, [id])
 
-  const contents = list && <Contents book={book} open={id} narrow={() => innerWidth < WIDE && setList(false)} />
+  const contents = list && <Contents book={book} open={id} outline={outline} narrow={() => innerWidth < WIDE && setList(false)} />
   const toggle = () => setList((v) => !v)
   // The contents list stays in place while lectures load, so naming a new one isn't interrupted.
   return (
     <>
       {contents}
       {content && content.id === id ? (
-        <Lecture key={content.id} book={book.id} initial={content} jump={jump?.section === content.id ? jump : null} listOpen={list} toggleList={toggle} />
+        <Lecture key={content.id} book={book.id} onOutline={setOutline} initial={content} jump={jump?.section === content.id ? jump : null} listOpen={list} toggleList={toggle} />
       ) : (
         <nav className="toolbar" aria-label="Writing tools"><Nav listOpen={list} toggleList={toggle} /></nav>
       )}
@@ -72,12 +82,16 @@ function Nav({ listOpen, toggleList }: { listOpen: boolean; toggleList: () => vo
   )
 }
 
-function Lecture({ book, initial, jump, listOpen, toggleList }: {
-  book: string; initial: Content; jump: (Jump & { key: number }) | null; listOpen: boolean; toggleList: () => void
+function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
+  book: string; onOutline: (h: Heading[]) => void; initial: Content; jump: (Jump & { key: number }) | null; listOpen: boolean; toggleList: () => void
 }) {
   const app = useApp()
   const copy = useCopy()
   const [notes, setNotes] = useState(initial.notes)
+  const [ink, setInk] = useState(initial.ink ?? [])
+  const [pen, setPen] = useState(false)
+  const [covering, setCovering] = useState(false)
+  const [panel, setPanel] = useState<'formulas' | 'pdf' | 'keys' | null>(null)
   const [font, setFont] = useState<FontId>(initial.font)
   const [size, setSize] = useState<SizeId>(initial.size)
   const [paper, setPaper] = useState<PaperId>(initial.paper)
@@ -96,6 +110,7 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
   say.current = app.say
   // Where attached notes hold on to the text. Kept outside React because it shifts with every key.
   const anchors = useRef(new Map(initial.notes.filter((n) => n.anchor).map((n) => [n.id, n.anchor!.pos])))
+  const inkAnchors = useRef(new Map((initial.ink ?? []).filter((s) => s.anchor).map((s) => [s.id, s.anchor!.pos])))
 
   /** Adds pictures one below the other. */
   const addPictures = useCallback(async (files: File[], at?: number) => {
@@ -154,8 +169,8 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
 
   const editorRef = useRef(editor)
   editorRef.current = editor
-  const latest = useRef({ notes, font, size, paper })
-  latest.current = { notes, font, size, paper }
+  const latest = useRef({ notes, ink, font, size, paper })
+  latest.current = { notes, ink, font, size, paper }
 
   /** The ruled line, counted from the top of the paper, that holds this place in the text. */
   const lineAt = useCallback((e: Editor, pos: number) => {
@@ -164,8 +179,48 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
     return Math.floor((y - TOP) / LINE) * LINE + TOP
   }, [])
 
-  /** Attached notes move to wherever their line went. */
+  /** The last place in the text on the ruled line at this height. With `x`, the place on that line under it. */
+  const textAt = useCallback((y: number, x?: number) => {
+    const target = Math.max(TOP, Math.floor((y - TOP) / LINE) * LINE + TOP)
+    const blocks: [number, number][] = []
+    editorRef.current!.state.doc.descendants((node, pos) => {
+      if (node.isTextblock) blocks.push([pos + 1, pos + 1 + node.content.size])
+      return !node.isTextblock
+    })
+    /** The last number that fits, if all the ones before it fit too. */
+    const search = (from: number, to: number, fits: (n: number) => boolean) => {
+      while (from < to) {
+        const mid = Math.ceil((from + to) / 2)
+        if (fits(mid)) from = mid
+        else to = mid - 1
+      }
+      return from
+    }
+    const e = editorRef.current!
+    const [start, stop] = blocks[search(0, blocks.length - 1, (i) => lineAt(e, blocks[i][0]) <= target)] ?? [1, 1]
+    const end = search(start, stop, (pos) => lineAt(e, pos) <= target)
+    if (x === undefined) return end
+    const line = lineAt(e, end)
+    const left = layer.current!.getBoundingClientRect().left
+    return search(start, end, (pos) => lineAt(e, pos) < line || e.view.coordsAtPos(pos).left - left <= x)
+  }, [lineAt])
+
+  /** Attached notes and pen drawings move to wherever their line went. */
   const follow = useCallback((e: Editor) => {
+    if (inkAnchors.current.size) {
+      const lines = new Map<number, number>() // drawings made together share a place in the text
+      const moved = new Map<string, { page: number; y: number }>()
+      for (const s of latest.current.ink) {
+        const pos = inkAnchors.current.get(s.id)
+        if (!s.anchor || pos === undefined) continue
+        const line = lines.get(pos) ?? lineAt(e, pos)
+        lines.set(pos, line)
+        const page = Math.max(0, Math.floor(line / STRIDE))
+        const y = line - page * STRIDE + s.anchor.dy
+        if (Math.abs(page * STRIDE + y - s.page * STRIDE - s.y) > 0.5) moved.set(s.id, { page, y })
+      }
+      if (moved.size) setInk((all) => all.map((s) => (moved.has(s.id) ? { ...s, ...moved.get(s.id) } : s)))
+    }
     if (!anchors.current.size) return
     const place = new Map<string, { page: number; y: number }>()
     for (const n of latest.current.notes) {
@@ -206,10 +261,11 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
     clearTimeout(timer.current)
     if (!timer.current) return
     timer.current = 0
-    const { notes: list, ...style } = latest.current
+    const { notes: list, ink: drawings, ...style } = latest.current
     const content: Content = {
       id: initial.id, text: editor.getJSON(), ...style, updated: Date.now(),
       notes: list.map((n) => (n.anchor ? { ...n, anchor: { ...n.anchor, pos: anchors.current.get(n.id) ?? n.anchor.pos } } : n)),
+      ink: drawings.map((s) => (s.anchor ? { ...s, anchor: { ...s.anchor, pos: inkAnchors.current.get(s.id) ?? s.anchor.pos } } : s)),
     }
     if (leaving === true) keepForLater(content)
     putItems({ contents: [content] }).then(
@@ -245,8 +301,27 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
   useEffect(() => {
     const onTransaction = ({ transaction }: { transaction: any }) => {
       if (transaction.docChanged) for (const [id, pos] of anchors.current) anchors.current.set(id, transaction.mapping.map(pos, 1))
+      if (transaction.docChanged) for (const [id, pos] of inkAnchors.current) {
+        // Enter in front of a line pushes the drawing down with it. Enter after a line leaves it there.
+        const $at = transaction.before.resolve(clamp(pos, 0, transaction.before.content.size))
+        inkAnchors.current.set(id, transaction.mapping.map(pos, $at.parentOffset === 0 && $at.parent.content.size ? 1 : -1))
+      }
     }
-    const onUpdate = () => { relabel(editor); measure(editor); touch() }
+    let shown = ''
+    const outline = () => {
+      const heads: Heading[] = []
+      let block = 0
+      editor.state.doc.descendants((n) => {
+        if (n.type.name === 'heading' && n.textContent.trim()) heads.push({ text: n.textContent.trim(), level: n.attrs.level, block })
+        if (n.isTextblock) block++
+        return !n.isTextblock
+      })
+      const next = JSON.stringify(heads)
+      if (next !== shown) onOutline(heads)
+      shown = next
+    }
+    outline()
+    const onUpdate = () => { relabel(editor); measure(editor); touch(); outline() }
     const onResize = () => measure(editor)
     const page = editor.view.dom
     page.addEventListener('block-resized', onResize)
@@ -257,7 +332,7 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
       editor.off('update', onUpdate)
       page.removeEventListener('block-resized', onResize)
     }
-  }, [editor, measure, relabel, touch])
+  }, [editor, measure, relabel, touch, onOutline])
 
   useLayoutEffect(() => {
     let current = true
@@ -277,7 +352,7 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
   useEffect(() => {
     if (mounted.current) touch()
     mounted.current = true
-  }, [notes, font, size, paper, touch])
+  }, [notes, ink, font, size, paper, touch])
   const styled = useRef(false)
   useEffect(() => {
     if (styled.current) app.setStyle({ font, size, paper })
@@ -394,25 +469,10 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
       return change(id, { anchor: undefined })
     }
     const top = n.page * STRIDE + n.y
-    const target = Math.max(TOP, Math.floor((top + 20 - TOP) / LINE) * LINE + TOP)
-    let from = 1
-    let to = 1
-    editor.state.doc.descendants((node, pos) => {
-      if (!node.isTextblock) return true
-      if (from === 1 || lineAt(editor, pos + 1) <= target) {
-        from = pos + 1
-        to = pos + 1 + node.content.size
-      }
-      return false
-    })
-    while (from < to) {
-      const mid = Math.ceil((from + to) / 2)
-      if (lineAt(editor, mid) <= target) from = mid
-      else to = mid - 1
-    }
+    const from = textAt(top + 20)
     anchors.current.set(id, from)
     change(id, { anchor: { pos: from, dy: top - lineAt(editor, from) } })
-  }, [change, editor, lineAt])
+  }, [change, editor, lineAt, textAt])
   // Moving an attached note attaches it to the text at its new spot.
   const noteMoved = useCallback((id: string) => {
     if (anchors.current.has(id)) setTimeout(() => attach(id, true))
@@ -434,6 +494,85 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
     }])
   }, [])
 
+  // ---- The pen. Its undo is separate from the text's, and lasts until the pen is put away. ----
+  const steps = useRef<{ drawn?: string; rubbed?: Stroke[] }[]>([])
+  const [canUndo, setCanUndo] = useState(false)
+  const rubbing = useRef<Stroke[]>([])
+  const lastDrawn = useRef({ at: 0, pos: 0, box: bounds([0, 0]) })
+  const draw = (s: Pick<Stroke, 'kind' | 'color' | 'w' | 'pts'>) => {
+    const box = bounds(s.pts)
+    const near = lastDrawn.current
+    // Letters and arrows drawn one after the other stay together.
+    const together = Date.now() - near.at < 2500 && box.x < near.box.right + 60 && box.right > near.box.x - 60 && box.y < near.box.bottom + 45 && box.bottom > near.box.y - 45
+    const pos = together ? near.pos : textAt((box.y + box.bottom) / 2, (box.x + box.right) / 2)
+    lastDrawn.current = { at: Date.now(), pos, box }
+    const page = Math.max(0, Math.floor(((box.y + box.bottom) / 2) / STRIDE))
+    const id = newId()
+    inkAnchors.current.set(id, pos)
+    steps.current.push({ drawn: id })
+    setCanUndo(true)
+    setInk((all) => [...all, { ...s, id, page, x: box.x, y: box.y - page * STRIDE, pts: fromCorner(s.pts, box.x, box.y), anchor: { pos, dy: box.y - lineAt(editor, pos) } }])
+  }
+  const rub = (x: number, y: number) => {
+    const hit = latest.current.ink.filter((s) => !rubbing.current.includes(s) && touches(s, x - s.x, y - s.page * STRIDE - s.y))
+    if (!hit.length) return
+    rubbing.current.push(...hit)
+    const gone = new Set(hit.map((s) => s.id))
+    setInk((all) => all.filter((s) => !gone.has(s.id)))
+  }
+  const rubbed = () => {
+    if (rubbing.current.length) steps.current.push({ rubbed: rubbing.current })
+    rubbing.current = []
+    setCanUndo(steps.current.length > 0)
+  }
+  const undoPen = () => {
+    const step = steps.current.pop()
+    setCanUndo(steps.current.length > 0)
+    if (step) setInk((all) => (step.rubbed ? [...all, ...step.rubbed] : all.filter((s) => s.id !== step.drawn)))
+  }
+  const penOut = (out: boolean) => {
+    steps.current = []
+    lastDrawn.current.at = 0
+    setCanUndo(false)
+    setPen(out)
+  }
+
+  // ---- Studying ----
+  const study = (on: boolean) => {
+    if (on && !hasAnswers(editor)) return app.say('No answers marked yet. Select some words, right-click them, and choose Mark as an answer.')
+    coverAnswers(editor, on)
+    setCovering(on)
+  }
+
+  /** Pasting from a menu. The browser asks once whether that's allowed. */
+  const paste = async (plain: boolean) => {
+    try {
+      const all = await navigator.clipboard.read()
+      const read = async (type: string) => {
+        const item = all.find((i) => i.types.includes(type))
+        return item && (await item.getType(type))
+      }
+      editor.view.focus()
+      const html = plain ? undefined : await (await read('text/html'))?.text()
+      const text = await (await read('text/plain'))?.text()
+      const image = await read('image/png')
+      if (html && (text || !image)) editor.view.pasteHTML(html)
+      else if (text) editor.view.pasteText(text)
+      else if (image) await addPictures([new File([image], 'picture.png', { type: 'image/png' })])
+    } catch (e) {
+      console.warn(e)
+      app.say(`The browser didn't allow pasting from here. Press Ctrl+${plain ? 'Shift+' : ''}V instead.`)
+    }
+  }
+
+  // One list for the Tools menu and its shortcuts, like the one for Insert.
+  const tools: (MenuItem & { code: string })[] = [
+    { code: 'KeyP', keys: 'Alt+P', label: 'Pen', on: pen, run: () => penOut(!pen) },
+    { code: 'KeyW', keys: 'Alt+W', label: 'Mark as an answer', run: () => { if (!toggleAnswer(editor)) app.say('First select the answer: words, a formula or a picture. Code cannot be hidden yet.') } },
+    { code: 'KeyH', keys: 'Alt+H', label: 'Hide the answers', on: covering, run: () => study(!covering) },
+    { code: 'KeyG', keys: 'Alt+G', label: 'Formula sheet', run: () => setPanel('formulas') },
+    { code: 'PDF', keys: 'Ctrl+P', label: 'Print or save as PDF', run: () => setPanel('pdf') },
+  ]
   // One list for the Insert menu and its shortcuts. `code` is the key pressed with Alt.
   const inserts: (MenuItem & { code: string })[] = [
     { code: 'KeyN', keys: 'Alt+N', label: 'Sticky note', run: add },
@@ -444,11 +583,19 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
     { code: 'KeyK', keys: 'Alt+K', label: 'Code', run: () => insertCode(editor) },
   ]
   const insertsNow = useRef(inserts)
-  insertsNow.current = inserts
+  insertsNow.current = [...inserts, ...tools]
   useEffect(() => {
     const mouse = { x: -1, y: -1 }
     const onMove = (e: PointerEvent) => { mouse.x = e.clientX; mouse.y = e.clientY }
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyP' && !document.querySelector('dialog[open]')) {
+        e.preventDefault() // the browser's own print would show the screen, not the pages
+        return insertsNow.current.find((i) => i.code === 'PDF')!.run()
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'Slash' && !document.querySelector('dialog[open]')) {
+        e.preventDefault()
+        return setPanel('keys')
+      }
       const insert = e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !document.querySelector('dialog[open]') && insertsNow.current.find((i) => i.code === e.code)
       if (insert) {
         e.preventDefault()
@@ -473,15 +620,16 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
     }
   }, [])
 
-  // Keep a page alive while a sticky note is on it, even if the text gets shorter.
-  const pages = Math.max(textPages, ...notes.map((n) => n.page + 1))
+  // Keep a page alive while a sticky note or drawing is on it, even if the text gets shorter.
+  const pages = Math.max(textPages, notes.reduce((m, n) => Math.max(m, n.page + 1), 1), ink.reduce((m, s) => Math.max(m, s.page + 1), 1))
 
+  const bookNow = app.lib.notebooks.find((n) => n.id === book)!
   const where = copy.kind === 'drive' ? 'Google Drive' : 'Folder'
   const copyNote = copy.status === 'ask' ? `${where} copy is paused` : copy.status === 'error' ? `${where} copy isn't working` : ''
 
   return (
     <>
-      <Toolbar editor={editor} font={font} size={size} setFont={setFont} setSize={setSize} paper={paper} setPaper={setPaper} inserts={inserts}>
+      <Toolbar editor={editor} font={font} size={size} setFont={setFont} setSize={setSize} paper={paper} setPaper={setPaper} inserts={inserts} tools={tools} showKeys={() => setPanel('keys')}>
         <Nav listOpen={listOpen} toggleList={toggleList} />
       </Toolbar>
       <div className={`status ${saveState}`} role="status">
@@ -495,6 +643,17 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
         void addPictures(files)
       }} />
       {picking && <FormulaPicker onClose={() => setPicking(false)} onPick={(to) => { setPicking(false); setTimeout(() => editor.chain().focus().insertContent([{ type: 'formulaRef', attrs: { to } }, { type: 'text', text: ' ' }]).run(), 30) }} />}
+      {panel === 'keys' && <Shortcuts inserts={inserts} tools={tools} onClose={() => setPanel(null)} />}
+      {panel === 'formulas' && <FormulaSheet book={bookNow} onClose={() => setPanel(null)} />}
+      {panel === 'pdf' && <PdfPanel book={bookNow} open={initial.id} pages={pages} page={clamp(Math.floor((innerHeight / 2 - layer.current!.getBoundingClientRect().top) / STRIDE) + 1, 1, pages)} onClose={() => setPanel(null)} />}
+      <RightClick editor={editor} covering={covering} onPaste={paste} say={app.say} actions={{ answer: tools.find((t) => t.code === 'KeyW')!, hide: tools.find((t) => t.code === 'KeyH')! }} />
+      {covering && !pen && (
+        <div className="float-bar" role="toolbar" aria-label="Study tools">
+          <span>Click a strip to see the answer</span>
+          <button onClick={() => study(true)}>Cover all again</button>
+          <button onClick={() => study(false)}>Done</button>
+        </div>
+      )}
       <main className="sheets" style={{ width: PAGE_W, height: (pages - 1) * STRIDE + PAGE_H, visibility: ready ? undefined : 'hidden' }}>
         {Array.from({ length: pages }, (_, i) => (
           <div key={i} className={`page ${paper}`} style={{ top: i * STRIDE, height: PAGE_H }}><span>{i + 1}</span></div>
@@ -503,6 +662,8 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
           <div className="floats" ref={floats} aria-hidden />
           <EditorContent editor={editor} />
         </div>
+        <InkLayer ink={ink} />
+        <BoxBin editor={editor} onDeleted={(name) => app.say(`Deleted the ${name}. Ctrl+Z brings it back.`)} />
         <div className="note-layer" ref={layer}>
           {notes.map((n) => (
             <StickyNote
@@ -511,15 +672,16 @@ function Lecture({ book, initial, jump, listOpen, toggleList }: {
             />
           ))}
         </div>
+        {pen && <Pen onDraw={draw} onRub={rub} onRubbed={rubbed} onUndo={undoPen} canUndo={canUndo} onClose={() => penOut(false)} />}
       </main>
     </>
   )
 }
 
-function Toolbar({ editor, font, size, setFont, setSize, paper, setPaper, inserts, children }: {
+function Toolbar({ editor, font, size, setFont, setSize, paper, setPaper, inserts, tools, showKeys, children }: {
   editor: Editor; font: FontId; size: SizeId
   setFont: (f: FontId) => void; setSize: (s: SizeId) => void
-  paper: PaperId; setPaper: (p: PaperId) => void; inserts: MenuItem[]; children: ReactNode
+  paper: PaperId; setPaper: (p: PaperId) => void; inserts: MenuItem[]; tools: MenuItem[]; showKeys: () => void; children: ReactNode
 }) {
   const app = useApp()
   const on = useEditorState({
@@ -578,10 +740,13 @@ function Toolbar({ editor, font, size, setFont, setSize, paper, setPaper, insert
       <i />
       {M('Insert', inserts)}
       {on.table ? M('Table', tableItems) : B('Table', 'New table (Alt+B)', false, () => insertTable(editor))}
-      {B('+ Sticky note', 'New sticky note (Alt+N)', false, inserts[0].run)}
+      {B('+ Note', 'New sticky note (Alt+N)', false, inserts[0].run)}
+      {B('Pen', 'Pen (Alt+P)', !!tools[0].on, tools[0].run)}
+      {M('Tools', tools.slice(1))}
       <i />
       <button onClick={app.openSearch} title="Search all notebooks (Ctrl+K)">Search</button>
       <button onClick={app.openSettings}>Settings</button>
+      <button className="info" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" onClick={showKeys}><Icon d="M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM8 7.5v3.7M8 4.8v.01" size={17} /></button>
       {menu && <Menu at={menu.at} items={menu.items} onClose={() => setMenu(null)} />}
     </nav>
   )

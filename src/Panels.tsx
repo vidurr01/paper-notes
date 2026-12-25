@@ -22,13 +22,20 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   const list = useRef<HTMLUListElement>(null)
   useEffect(() => void buildIndex(app.lib).then(setIndex), [app.lib])
   const hits = useMemo(() => (index ? search(index, query) : []), [index, query])
+  const openFirst = () => list.current?.querySelector('button')?.click()
+  // Enter can come before the notes have been read. Then the first result opens as soon as they are.
+  const early = useRef(false)
+  useEffect(() => {
+    if (index && early.current) openFirst()
+    early.current = false
+  }, [index])
   return (
     <Modal title="Search all notebooks" onClose={onClose} wide>
       <input
-        className="search-box" type="search" autoFocus value={query} placeholder="Words in your notes or on sticky notes" aria-label="Search for"
-        onChange={(e) => setQuery(e.target.value)}
+        className="search-box" type="search" data-start value={query} placeholder="Words in your notes or on sticky notes" aria-label="Search for"
+        onChange={(e) => { early.current = false; setQuery(e.target.value) }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') list.current?.querySelector('button')?.click()
+          if (e.key === 'Enter') { if (index) openFirst(); else early.current = true }
           if (e.key === 'ArrowDown') { e.preventDefault(); list.current?.querySelector('button')?.focus() }
         }}
       />

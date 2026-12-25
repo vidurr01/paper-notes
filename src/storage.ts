@@ -1,9 +1,10 @@
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { JSONContent } from '@tiptap/core'
+import { KINDS, type Stroke } from './ink'
 import { FONTS, LOOKS, PAPERS, SIZES, type FontId, type LookId, type PaperId, type SizeId } from './paper'
 
 /** Raise when the shape of saved data changes, and convert older data in cleanLibrary(). */
-export const SCHEMA = 2 // 2 added pictures, formulas, code and tables
+export const SCHEMA = 3 // 2 added pictures, formulas, code and tables; 3 added pen drawings and answers
 
 export type Note = {
   id: string
@@ -23,7 +24,7 @@ export type Note = {
 export type Notebook = { id: string; name: string; cover: number; order: number; created: number; deleted?: number }
 export type Section = { id: string; notebook: string; title: string; order: number; created: number; deleted?: number }
 export type PageStyle = { font: FontId; size: SizeId; paper: PaperId }
-export type Content = PageStyle & { id: string; text: JSONContent | null; notes: Note[]; updated: number }
+export type Content = PageStyle & { id: string; text: JSONContent | null; notes: Note[]; ink?: Stroke[]; updated: number }
 export type Settings = {
   look: LookId
   style: PageStyle // used for new lectures
@@ -264,6 +265,10 @@ export function cleanLibrary(raw: string): Backup {
       tilt: num(n.tilt, 0), color: num(n.color, 0), z: num(n.z, 1), text: String(n.text ?? ''), fix: pick(n.fix, { none: 1, tape: 1, pin: 1 } as Record<'none' | 'tape' | 'pin', 1>, 'none'),
       ...(typeof n.tiltBefore === 'number' && { tiltBefore: num(n.tiltBefore, 0) }),
       ...(isObj(n.anchor) && { anchor: { pos: num(n.anchor.pos, 0), dy: num(n.anchor.dy, 0) } }),
+    })),
+    ink: withId(Array.isArray(v.ink) ? v.ink : []).filter((s) => Array.isArray(s.pts) && s.pts.length >= 2 && s.pts.length % 2 === 0 && s.pts.every(Number.isFinite)).map((s): Stroke => ({
+      id: s.id, kind: pick(s.kind, KINDS, 'pen'), color: Math.max(0, Math.floor(num(s.color, 0))), w: num(s.w, 3), page: Math.max(0, Math.floor(num(s.page, 0))), x: num(s.x, 0), y: num(s.y, 0), pts: s.pts,
+      ...(isObj(s.anchor) && { anchor: { pos: num(s.anchor.pos, 0), dy: num(s.anchor.dy, 0) } }),
     })),
     font: pick(v.font, FONTS, 'patrick'), size: pick(v.size, SIZES, 'medium'), paper: pick(v.paper, PAPERS, 'lined'), updated: num(v.updated, 0),
   }))
