@@ -62,6 +62,8 @@ function worker(version: string, files: string[]) {
     const kept = async () => (await (await caches.open(name)).match(home)) ?? Response.error()
     const patience = new AbortController()
     const timer = setTimeout(() => patience.abort(), 4000)
-    e.respondWith(fetch(request, { signal: patience.signal }).then((r) => (r.ok ? r : kept()), kept).finally(() => clearTimeout(timer)))
+    // 'no-cache' asks the site whether the page changed. Without it the browser may hand back one it
+    // kept, up to 10 minutes old on GitHub Pages, and a new version seems not to arrive.
+    e.respondWith(fetch(request, { signal: patience.signal, cache: 'no-cache' }).then((r) => (r.ok ? r : kept()), kept).finally(() => clearTimeout(timer)))
   })
 }
