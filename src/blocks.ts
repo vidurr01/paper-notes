@@ -371,6 +371,11 @@ export const Picture = Node.create({
       dom.style.height = `${lines(width * now.attrs.ratio + 24) * LINE}px`
       return width
     }
+    const mark = () => {
+      dom.classList.toggle('in-sheet', now.attrs.point)
+      dom.title = now.attrs.point ? 'In the revision sheet' : ''
+    }
+    mark()
     size(now.attrs.w)
     void imageUrl(now.attrs.img).then((url) => {
       if (url) img.src = url
@@ -399,6 +404,7 @@ export const Picture = Node.create({
       update(next) {
         if (next.type !== now.type || next.attrs.img !== now.attrs.img) return false
         now = next
+        mark()
         size(now.attrs.w)
         return true
       },
@@ -427,6 +433,7 @@ const emptyCodeLines = new Plugin({
   },
 })
 export const Code = CodeBlock.extend({
+  marks: 'point', // code can be in the revision sheet, but has no looks of its own
   addProseMirrorPlugins() {
     return [...(this.parent?.() ?? []), emptyCodeLines]
   },

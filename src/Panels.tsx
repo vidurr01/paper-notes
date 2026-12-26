@@ -118,6 +118,7 @@ export function SettingsPanel({ choose, onClose }: { choose: boolean; onClose: (
             <button key={id} data-look={id} aria-pressed={app.settings.look === id} onClick={() => app.setSettings({ look: id as LookId })}><i />{label}</button>
           ))}
         </div>
+        <OpeningChoice />
       </section>
       <section>
         <h3>Automatic saving</h3>
@@ -172,6 +173,18 @@ export function SettingsPanel({ choose, onClose }: { choose: boolean; onClose: (
       )}
       <p className="hint"><a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
     </Modal>
+  )
+}
+
+/** The opening plays before the app has loaded (see index.html), so its switch is kept where that can read it. */
+function OpeningChoice() {
+  const [on, setOn] = useState(() => localStorage.getItem('paper-notes:opening') !== 'off')
+  return (
+    <label className="switch"><input type="checkbox" checked={on} onChange={(e) => {
+      setOn(e.target.checked)
+      if (e.target.checked) localStorage.removeItem('paper-notes:opening')
+      else localStorage.setItem('paper-notes:opening', 'off')
+    }} /> Play the opening when I come here</label>
   )
 }
 

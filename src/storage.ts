@@ -4,7 +4,7 @@ import { KINDS, type Stroke } from './ink'
 import { FONTS, LOOKS, PAPERS, SIZES, type FontId, type LookId, type PaperId, type SizeId } from './paper'
 
 /** Raise when the shape of saved data changes, and convert older data in cleanLibrary(). */
-export const SCHEMA = 6 // 2 added pictures, formulas, code and tables; 3 pen drawings and answers; 4 raised and lowered letters; 5 formulas in a sentence; 6 important points
+export const SCHEMA = 7 // 2 added pictures, formulas, code and tables; 3 pen drawings and answers; 4 raised and lowered letters; 5 formulas in a sentence; 6 important points; 7 also code, pictures and notes
 
 export type Note = {
   id: string
@@ -19,6 +19,7 @@ export type Note = {
   z: number
   text: string
   fix?: 'none' | 'tape' | 'pin'
+  points?: [from: number, to: number][] // parts of its text that are in the revision sheet
   anchor?: { pos: number; dy: number } // attached to this place in the text, this far below its line
 }
 export type Notebook = { id: string; name: string; cover: number; order: number; created: number; deleted?: number }
@@ -275,6 +276,7 @@ export function cleanLibrary(raw: string): Backup {
     notes: withId(Array.isArray(v.notes) ? v.notes : []).map((n): Note => ({
       id: n.id, page: Math.max(0, Math.floor(num(n.page, 0))), x: num(n.x, 100), y: num(n.y, 100), w: num(n.w, 190), h: num(n.h, 170),
       tilt: num(n.tilt, 0), color: num(n.color, 0), z: num(n.z, 1), text: String(n.text ?? ''), fix: pick(n.fix, { none: 1, tape: 1, pin: 1 } as Record<'none' | 'tape' | 'pin', 1>, 'none'),
+      ...(Array.isArray(n.points) && { points: n.points.filter((p: unknown): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger) && p[0] >= 0 && p[0] < p[1]) }),
       ...(typeof n.tiltBefore === 'number' && { tiltBefore: num(n.tiltBefore, 0) }),
       ...(isObj(n.anchor) && { anchor: { pos: num(n.anchor.pos, 0), dy: num(n.anchor.dy, 0) } }),
     })),

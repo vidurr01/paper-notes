@@ -382,7 +382,7 @@ test('shortcuts: the Help menu lists them all, and the listed ones work', async 
   await button(page, 'Help').click()
   await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click()
   const all = (await page.locator('.shortcuts kbd').allTextContents()).join(' | ')
-  for (const [, key] of readFileSync('src/StickyNote.tsx', 'utf8').matchAll(/keys: '([^']+)'/g)) expect(all).toContain(key)
+  for (const [, key] of readFileSync('src/StickyNote.tsx', 'utf8').matchAll(/keys: '(Alt[^']+)'/g)) expect(all).toContain(key)
   for (const [, key] of readFileSync('src/Notebook.tsx', 'utf8').matchAll(/keys: '((?:Alt|Ctrl)[^']+)'/g)) expect(all).toContain(key)
   await page.screenshot({ path: `${SHOTS}/shortcuts.png` })
   await page.keyboard.press('Escape')

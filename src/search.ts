@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { allContents, type Library } from './storage'
 
-export type Jump = { section: string; block?: number; from?: number; length?: number; note?: string; formula?: string }
+export type Jump = { section: string; block?: number; from?: number; length?: number; note?: string; formula?: string; picture?: number }
 export type Hit = Jump & { notebook: string; where: string; kind: 'title' | 'text' | 'note'; before: string; match: string; after: string }
 
 /** Lower case without accents, keeping every letter in the same place. */

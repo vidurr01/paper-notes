@@ -4,13 +4,14 @@ import type { Node as DocNode } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { replaceIn, spotsIn, tidy } from './latex'
+import { replaceSpans, type Span } from './points'
 import { fold } from './search'
 
 /**
  * Find and replace in everything written in the open lecture: text, tables, code, formulas and
  * sticky notes. The marks on the page are never saved.
  */
-export type NoteText = { id: string; text: string }
+export type NoteText = { id: string; text: string; points?: Span[] }
 /** `from` is a place in the text. In formulas and notes, `start` and `end` count letters. */
 type Hit =
   | { kind: 'text'; from: number; to: number }
@@ -164,9 +165,10 @@ export function replace(editor: Editor, words: string, all: boolean): Replaced {
     done.count += spots.length
   }
   for (const [id, spots] of Map.groupBy(chosen.filter((h) => h.kind === 'note'), (h) => h.id)) {
-    let { text } = now.notes.find((n) => n.id === id)!
+    const note = now.notes.find((n) => n.id === id)!
+    let { text } = note
     for (const s of [...spots].reverse()) text = text.slice(0, s.start) + words + text.slice(s.end)
-    done.notes.push({ id, text })
+    done.notes.push({ id, text, points: replaceSpans(note.points, spots, words.length, note.text.length) })
     done.count += spots.length
   }
   done.inText = tr.docChanged

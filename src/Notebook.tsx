@@ -393,13 +393,16 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
     addEventListener('scroll', keep, { passive: true })
     return () => removeEventListener('scroll', keep)
   }, [ready, spot])
-  const showFormula = useCallback((id: string) => {
-    const box = editor.view.dom.querySelector<HTMLElement>(`.formula[data-id="${CSS.escape(id)}"]`)
+  /** Brings a box into view and lets it glow for a moment. */
+  const show = (box: HTMLElement | null | undefined) => {
     if (!box) return
     scrollBy({ top: box.getBoundingClientRect().top - innerHeight / 2 + 60, behavior: 'smooth' })
     box.classList.remove('found')
     void box.offsetWidth // so the glow can start again
     box.classList.add('found')
+  }
+  const showFormula = useCallback((id: string) => {
+    show(editor.view.dom.querySelector<HTMLElement>(`.formula[data-id="${CSS.escape(id)}"]`))
   }, [editor])
   useEffect(() => {
     const page = editor.view.dom
@@ -426,6 +429,7 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
   useEffect(() => {
     if (!ready || !jump) return
     if (jump.formula) return showFormula(jump.formula)
+    if (jump.picture !== undefined) return show(editor.view.dom.querySelectorAll<HTMLElement>('.picture')[jump.picture])
     if (jump.note) {
       const n = latest.current.notes.find((x) => x.id === jump.note)
       if (!n) return
@@ -571,7 +575,10 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
 
   const point = () => {
     const done = togglePoint(editor)
-    if (!done) return app.say('First select the words you want in the revision sheet. Formulas with a number are in it by themselves, and code cannot be added yet.')
+    if (!done) return app.say('First select what you want in the revision sheet: words, code or a picture. Formulas with a number are in it by themselves.')
+    tellPoint(done)
+  }
+  const tellPoint = (done: 'added' | 'removed') => {
     if (done === 'added') app.say('Added to the revision sheet', { label: 'Open it', run: () => setPanel('sheet') })
     else app.say('Taken off the revision sheet')
   }
@@ -639,7 +646,10 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
       }
       if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyG' && !document.querySelector('dialog[open]')) {
         e.preventDefault()
-        if (!e.repeat) insertsNow.current.find((i) => i.code === 'Point')!.run()
+        const note = document.activeElement?.closest('.note')
+        if (e.repeat) return
+        if (note) note.dispatchEvent(new CustomEvent('note-key', { detail: 'Point' }))
+        else insertsNow.current.find((i) => i.code === 'Point')!.run()
         return
       }
       const insert = e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !document.querySelector('dialog[open]') && insertsNow.current.find((i) => i.code === e.code)
@@ -671,7 +681,7 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
 
   const hits = useEditorState({ editor, selector: ({ editor: e }) => foundOnNotes(e) })
   const notesInOrder = finding ? [...notes].sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x) : notes
-  const writeNotes = (texts: NoteText[]) => setNotes((all) => all.map((n) => ({ ...n, text: texts.find((t) => t.id === n.id)?.text ?? n.text })))
+  const writeNotes = (texts: NoteText[]) => texts.forEach(({ id, text, points }) => change(id, { text, points }))
 
   const bookNow = app.lib.notebooks.find((n) => n.id === book)!
   const where = copy.kind === 'drive' ? 'Google Drive' : 'Folder'
@@ -725,7 +735,7 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
         <div className="note-layer" ref={layer}>
           {notes.map((n) => (
             <StickyNote
-              key={n.id} note={n} autoFocus={n.id === fresh} flash={n.id === flash} hits={hits[n.id]}
+              key={n.id} note={n} autoFocus={n.id === fresh} flash={n.id === flash} hits={hits[n.id]} onPoint={tellPoint}
               onChange={change} onRaise={raise} onDelete={remove} onDuplicate={duplicate} onBack={back} onAttach={attach} overlaps={overlaps} onMoved={noteMoved}
             />
           ))}

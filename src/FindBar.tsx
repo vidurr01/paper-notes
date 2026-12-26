@@ -32,7 +32,7 @@ export function FindBar({ editor, notes, setNotes, call, say, onClose }: {
     })
   }, [call, editor])
   // In the order they are on the pages. Before the search below, so it knows them.
-  const texts = JSON.stringify(notes.map(({ id, text }) => ({ id, text })))
+  const texts = JSON.stringify(notes.map(({ id, text, points }) => ({ id, text, points })))
   useEffect(() => readNotes(editor, JSON.parse(texts)), [editor, texts])
   useEffect(() => find(editor, words, exact), [editor, words, exact])
   useEffect(() => () => stopFinding(editor), [editor]) // also when another lecture opens
@@ -58,7 +58,7 @@ export function FindBar({ editor, notes, setNotes, call, say, onClose }: {
         // Text written since then is never undone from here.
         const same = editor.state.doc.eq(after)
         if (done.inText && same) editor.commands.undo()
-        setNotes(done.notes.map((n) => before.find((b) => b.id === n.id)!))
+        setNotes(done.notes.map((n) => { const { id, text, points } = before.find((b) => b.id === n.id)!; return { id, text, points } }))
         if (done.inText && !same) say('The text has changed since then. Use Ctrl+Z in the text to go back.')
       },
     })

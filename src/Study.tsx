@@ -3,6 +3,7 @@ import type { JSONContent } from '@tiptap/core'
 import { byOrder, plural, useApp } from './app-context'
 import { loadMath } from './blocks'
 import { formulaLabel } from './formulas'
+import { imageUrl } from './images'
 import { entriesOf, type Entry } from './points'
 import { buildLectures, printOnly } from './print'
 import { allContents, type Notebook, type Section } from './storage'
@@ -23,6 +24,13 @@ function Piece({ node, draw }: { node: JSONContent; draw: Draw | null }) {
   }, node.text)
 }
 
+function SheetPicture({ img, ratio }: { img: string; ratio: number }) {
+  const [url, setUrl] = useState<string>()
+  useEffect(() => void imageUrl(img).then(setUrl), [img])
+  const width = Math.min(420, 300 / ratio)
+  return <img src={url} width={width} height={width * ratio} alt="Picture from your notes" />
+}
+
 /** Every formula and every important point of the notebook, by lecture. */
 export function RevisionSheet({ book, onClose }: { book: Notebook; onClose: () => void }) {
   const app = useApp()
@@ -32,12 +40,12 @@ export function RevisionSheet({ book, onClose }: { book: Notebook; onClose: () =
   useEffect(() => {
     dispatchEvent(new Event('paper-notes:flush')) // include what was marked a moment ago
     void allContents().then((all) => {
-      const texts = new Map(all.map((c) => [c.id, c.text]))
-      setGroups(lecturesOf(app.lib.sections, book.id).map((s) => ({ s, list: entriesOf(texts.get(s.id) ?? null) })).filter((g) => g.list.length))
+      const texts = new Map(all.map((c) => [c.id, c]))
+      setGroups(lecturesOf(app.lib.sections, book.id).map((s) => ({ s, list: entriesOf(texts.get(s.id) ?? { text: null, notes: [] }) })).filter((g) => g.list.length))
     })
   }, [app.lib, book.id])
   // The part that draws formulas is big, so a notebook without any does without it.
-  const needsMath = !!groups?.some((g) => g.list.some((e) => 'formula' in e || e.words.some((w) => w.type === 'mathInline')))
+  const needsMath = !!groups?.some((g) => g.list.some((e) => e.kind === 'formula' || (e.kind === 'words' && e.words.some((w) => w.type === 'mathInline'))))
   useEffect(() => {
     if (needsMath) void loadMath().then((m) => setDraw(() => (latex: string) => m.convertLatexToMarkup(latex)))
   }, [needsMath])
@@ -46,28 +54,32 @@ export function RevisionSheet({ book, onClose }: { book: Notebook; onClose: () =
     const page = document.createElement('div')
     page.className = 'print sheet-print'
     page.append(Object.assign(document.createElement('h1'), { textContent: `${book.name}: revision sheet` }), sheet.current!.cloneNode(true))
-    void printOnly(page, `${book.name} revision sheet`)
+    // The copies load their pictures again, from memory.
+    void Promise.all([...page.querySelectorAll('img')].map((i) => i.decode().catch(() => {}))).then(() => printOnly(page, `${book.name} revision sheet`))
   }
   const go = (s: Section, e: Entry) => {
     onClose()
-    app.jumpTo(book.id, 'formula' in e ? { section: s.id, formula: e.formula } : { section: s.id, block: e.block, from: e.from, length: e.length })
+    app.jumpTo(book.id, { section: s.id, ...(
+      e.kind === 'formula' ? { formula: e.id }
+      : e.kind === 'picture' ? { picture: e.nth }
+      : e.kind === 'note' ? { note: e.id }
+      : { block: e.block, from: e.from, length: e.length }
+    ) })
   }
   return (
     <Modal title={`${book.name}: revision sheet`} onClose={onClose} wide>
-      {groups?.length === 0 && <p>Nothing here yet. Select an important sentence in your notes, right-click it, and choose <b>Add to revision sheet</b>. Formulas you write with Alt+M come here by themselves.</p>}
+      {groups?.length === 0 && <p>Nothing here yet. Select something important in your notes (words, code, a picture or a sticky note's text), right-click it, and choose <b>Add to revision sheet</b>. Formulas you write with Alt+M come here by themselves.</p>}
       <div className="formula-list revision-sheet" ref={sheet}>
         {groups?.map(({ s, list }) => (
           <section key={s.id}>
             <h3>{s.title}</h3>
-            {list.map((e, i) => 'formula' in e ? (
-              <button key={i} title="Go to this formula" onClick={() => go(s, e)}>
-                <b>{formulaLabel(e.formula)}</b>
-                <span dangerouslySetInnerHTML={{ __html: draw ? draw(e.latex) : '' }} />
-              </button>
-            ) : (
-              <button key={i} className="fact" title="Go to this point" onClick={() => go(s, e)}>
-                <b aria-hidden>★</b>
-                <span>{e.words.map((w, n) => <Piece key={n} node={w} draw={draw} />)}</span>
+            {list.map((e, i) => (
+              <button key={i} className={`from-${e.kind}`} title={`Go to this ${e.kind === 'words' ? 'point' : e.kind === 'note' ? 'sticky note' : e.kind}`} onClick={() => go(s, e)}>
+                <b aria-hidden={e.kind !== 'formula'}>{e.kind === 'formula' ? formulaLabel(e.id) : '★'}</b>
+                {e.kind === 'formula' && <span dangerouslySetInnerHTML={{ __html: draw ? draw(e.latex) : '' }} />}
+                {e.kind === 'words' && <span className={e.code ? 'code' : undefined}>{e.words.map((w, n) => <Piece key={n} node={w} draw={draw} />)}</span>}
+                {e.kind === 'note' && <span>{e.text}</span>}
+                {e.kind === 'picture' && <SheetPicture img={e.img} ratio={e.ratio} />}
               </button>
             ))}
           </section>

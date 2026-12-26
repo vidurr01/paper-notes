@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import type { NoteHit } from './find'
+import { moveSpans, toggleSpan, within } from './points'
 import { PAGE_H, PAGE_W, STRIDE } from './paper'
 import { peel, pullFor, SIDES, type Point, type Side } from './peel'
 import type { Note } from './storage'
@@ -21,13 +22,15 @@ type Props = {
   flash: boolean
   /** What find and replace found on it */
   hits?: NoteHit[]
+  /** After a part of it was added to the revision sheet or taken off */
+  onPoint: (done: 'added' | 'removed') => void
 }
 export const COLOR_COUNT = 4
 const NEXT_FIX = { none: 'tape', tape: 'pin', pin: 'none' } as const
 const FIX_LABEL = { none: 'Add tape', tape: 'Swap tape for a pin', pin: 'Remove the pin' }
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max)
 
-export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDuplicate, onBack, onAttach, overlaps, onMoved, flash, hits }: Props) {
+export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDuplicate, onBack, onAttach, overlaps, onMoved, flash, hits, onPoint }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const [editing, setEditing] = useState(autoFocus)
@@ -264,6 +267,35 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
     else onChange(note.id, { tilt: note.tiltBefore || (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 1.5) })
   }
 
+  // ---- The revision sheet: the selected words, or the whole note ----
+  const [words, setWords] = useState<{ at: DOMRect; from: number; to: number } | null>(null)
+  const point = (from: number, to: number) => {
+    if (!note.text.slice(from, to).trim()) return
+    onPoint(within(note.points, from, to) ? 'removed' : 'added')
+    onChange(note.id, { points: toggleSpan(note.points, from, to) })
+  }
+  const whole = within(note.points, 0, note.text.length)
+  function pointByKey() {
+    const { selectionStart: from, selectionEnd: to } = area.current!
+    from < to ? point(from, to) : point(0, note.text.length)
+  }
+  /** The browser's own menu stays for everything else, because it corrects spelling. */
+  function onRightClick(e: MouseEvent<HTMLTextAreaElement>) {
+    if (e.shiftKey) return
+    let { selectionStart: from, selectionEnd: to } = e.currentTarget
+    const under = from === to && note.points?.find(([a, b]) => a <= from && b >= from)
+    if (under) [from, to] = under
+    if (from === to) return
+    e.preventDefault()
+    setWords({ at: new DOMRect(e.clientX, e.clientY, 0, 0), from, to })
+  }
+  const clipWords = (what: 'cut' | 'copy') => () => document.execCommand(what)
+  const wordItems = (from: number, to: number): MenuItem[] => [
+    { label: within(note.points, from, to) ? 'Take off revision sheet' : 'Add to revision sheet', keys: 'Alt+Shift+G', run: () => point(from, to) },
+    { label: 'Cut', keys: 'Ctrl+X', gap: true, run: clipWords('cut') },
+    { label: 'Copy', keys: 'Ctrl+C', run: clipWords('copy') },
+  ]
+
   // One list for the menu and the shortcuts, so they can't disagree. `code` is the key pressed with Alt.
   const actions: (MenuItem & { code: string; run: () => void; layer?: boolean })[] = [
     { code: 'KeyA', keys: 'Alt+A', label: 'Attach to text', on: !!note.anchor, run: () => onAttach(note.id, !note.anchor) },
@@ -272,17 +304,22 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
     { code: 'KeyC', keys: 'Alt+C', label: 'Change color', run: () => onChange(note.id, { color: (note.color + 1) % COLOR_COUNT }) },
     { code: 'KeyL', keys: 'Alt+L', label: propped ? 'Lay flat' : 'Lift to read underneath', run: () => prop(!propped) },
     { code: 'KeyU', keys: 'Alt+U', label: 'Duplicate', run: () => onDuplicate(note.id) },
+    { code: 'Point', keys: 'Alt+Shift+G', label: whole ? 'Take off revision sheet' : 'Add to revision sheet', disabled: !note.text.trim(), run: () => point(0, note.text.length) },
     { code: 'ArrowUp', keys: 'Alt+↑', label: 'Put on top of the other note', layer: true, run: () => onRaise(note.id) },
     { code: 'ArrowDown', keys: 'Alt+↓', label: 'Slide under the other note', layer: true, run: () => onBack(note.id) },
     { code: 'Delete', keys: 'Alt+Del', label: 'Delete note', danger: true, run: () => onDelete(note.id) },
   ]
+  const byKey = useRef(pointByKey)
+  byKey.current = pointByKey
   const now = useRef(actions)
   now.current = actions
   useEffect(() => {
     const el = root.current!
     const onKey = (e: Event) => {
       setMenu(null)
-      now.current.find((a) => a.code === (e as CustomEvent<string>).detail)?.run()
+      const { detail } = e as CustomEvent<string>
+      if (detail === 'Point') byKey.current()
+      else now.current.find((a) => a.code === detail)?.run()
     }
     el.addEventListener('note-key', onKey)
     return () => el.removeEventListener('note-key', onKey)
@@ -299,7 +336,8 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
       <div className="note-body">
         <div className="note-sheet" style={clip}>
           <div className="note-paper" />
-          {hits && <Hits text={note.text} hits={hits} area={area} />}
+          {!!note.points?.length && <Behind text={note.text} parts={note.points.map(([start, end]) => ({ start, end, look: 'point' }))} area={area} />}
+          {hits && <Behind text={note.text} parts={hits.map((h) => ({ ...h, look: h.now ? 'hit now' : 'hit' }))} area={area} />}
           <textarea
             ref={area}
             value={note.text}
@@ -307,12 +345,13 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
             placeholder={editing ? 'Write here' : ''}
             onFocus={() => setEditing(true)}
             onBlur={() => setEditing(false)}
+            onContextMenu={onRightClick}
             onKeyDown={(e) => {
               if (e.key !== 'Escape') return
               e.currentTarget.blur()
               if (!e.currentTarget.value.trim()) onDelete(note.id) // an empty note wasn't wanted
             }}
-            onChange={(e) => onChange(note.id, { text: e.target.value })}
+            onChange={(e) => onChange(note.id, { text: e.target.value, points: moveSpans(note.points, note.text, e.target.value, e.target.selectionEnd) })}
           />
         </div>
       </div>
@@ -360,6 +399,7 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
           />
         </svg>
       )}
+      {words && <Menu at={words.at} items={wordItems(words.from, words.to)} onClose={() => { setWords(null); area.current?.focus(); area.current?.setSelectionRange(words.from, words.to) }} />}
       {menu && (
         <Menu at={menu} onClose={() => setMenu(null)} items={actions.filter((a) => !a.layer || overlaps(note.id))} />
       )}
@@ -368,11 +408,13 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
 }
 
 /** Marks behind the note's own text, which can't hold any itself. They follow it when it scrolls. */
-function Hits({ text, hits, area }: { text: string; hits: NoteHit[]; area: RefObject<HTMLTextAreaElement | null> }) {
+function Behind({ text, parts, area }: { text: string; parts: { start: number; end: number; look: string }[]; area: RefObject<HTMLTextAreaElement | null> }) {
   const back = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
+  // Not a layout effect: on the first drawing, the note's own text field isn't there yet at that point.
+  useEffect(() => {
     const page = back.current!
     const field = area.current!
+    page.style.width = `${field.clientWidth}px` // so the lines break in the same places
     const now = page.querySelector<HTMLElement>('.now')
     if (now && (now.offsetTop < field.scrollTop || now.offsetTop + 23 > field.scrollTop + field.clientHeight)) field.scrollTop = now.offsetTop - field.clientHeight / 2
     const follow = () => void (page.scrollTop = field.scrollTop)
@@ -381,9 +423,9 @@ function Hits({ text, hits, area }: { text: string; hits: NoteHit[]; area: RefOb
     return () => field.removeEventListener('scroll', follow)
   })
   return (
-    <div className="note-words behind" ref={back} aria-hidden style={{ width: area.current?.clientWidth }}>
-      {hits.map((h, i) => <Fragment key={i}>{text.slice(hits[i - 1]?.end ?? 0, h.start)}<span className={h.now ? 'hit now' : 'hit'}>{text.slice(h.start, h.end)}</span></Fragment>)}
-      {text.slice(hits.at(-1)!.end)}{'\n'}
+    <div className="note-words behind" ref={back} aria-hidden>
+      {parts.map((h, i) => <Fragment key={i}>{text.slice(parts[i - 1]?.end ?? 0, h.start)}<span className={h.look}>{text.slice(h.start, h.end)}</span></Fragment>)}
+      {text.slice(parts.at(-1)!.end)}{'\n'}
     </div>
   )
 }
