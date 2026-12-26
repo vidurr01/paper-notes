@@ -195,6 +195,7 @@ test('Enter keeps the heading, and Enter on an empty heading ends it', async ({ 
     expect(await blocks()).toEqual([`H${level} One`, `H${level} Tw`, `H${level} o`, 'P normal', 'P '])
     expect((await checkLines(page)).bad).toEqual([])
   }
+  await page.waitForTimeout(250) // the editor ignores a jump to the start within 0.2 s of getting the focus
   await page.keyboard.press('Control+Home')
   await page.waitForTimeout(100)
   await page.keyboard.press('Enter')
@@ -358,3 +359,20 @@ for (const look of ['Oak desk', 'Lamplight', 'Linen'])
     await expect(page.locator('html')).toHaveAttribute('data-look', name)
     await expect(page.locator('.page').first()).toHaveClass(/plain/)
   })
+
+test('the editor is left alone when only the messages around it change', async ({ page }) => {
+  await open(page)
+  // Counts how often the editor refreshes itself. It shouldn't, when only the messages around it change.
+  await page.evaluate(() => {
+    const e = (document.querySelector('.ProseMirror') as any).editor
+    const old = e.setOptions.bind(e)
+    ;(window as any).refreshed = 0
+    e.setOptions = (o: unknown) => { (window as any).refreshed++; old(o) }
+  })
+  await editor(page).locator('p').last().click()
+  await page.keyboard.type('some words')
+  await saved(page)
+  await page.keyboard.press('Alt+n')
+  await saved(page)
+  expect(await page.evaluate(() => (window as any).refreshed)).toBe(0)
+})

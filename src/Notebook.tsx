@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { EditorContent, useEditor, useEditorState, type Editor, type UseEditorOptions } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { coverAnswers, hasAnswers, toggleAnswer } from './answers'
 import { byOrder, plural, useApp } from './app-context'
@@ -134,7 +134,9 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
     }
   }, [])
 
-  const editor = useEditor({
+  // Made once. With new options each time, the editor would refresh whenever this part redraws, for
+  // instance when "Saving…" changes.
+  const options = useMemo((): UseEditorOptions => ({
     extensions,
     content: initial.text ?? '',
     immediatelyRender: true,
@@ -185,7 +187,8 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
         },
       },
     },
-  })
+  }), [addPictures, initial.text])
+  const editor = useEditor(options as UseEditorOptions & { immediatelyRender: true })
 
   const editorRef = useRef(editor)
   editorRef.current = editor

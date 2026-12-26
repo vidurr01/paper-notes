@@ -174,6 +174,10 @@ test('the bar says where the notes are, keeps its size, and never covers the cur
   await page.setViewportSize({ width: 1093, height: 614 }) // a small laptop with Windows at 125%
   await settle(page)
   expect(await height()).toBe(tall)
+  await button(page, 'Hide the menu row').click()
+  await expect.poll(height).toBeLessThan(55)
+  await button(page, 'Show the menu row').click()
+  await expect.poll(height).toBe(tall)
   await page.screenshot({ path: `${SHOTS}/bar-small.png` })
   // The arrow keys and typing keep the line in sight, below the bar
   await page.evaluate(() => scrollTo(0, 3000))
@@ -183,4 +187,42 @@ test('the bar says where the notes are, keeps its size, and never covers the cur
   await expect.poll(top).toBeGreaterThan(tall)
   await page.keyboard.type('x')
   await expect.poll(top).toBeGreaterThan(tall)
+})
+
+test('the menu row can be hidden, stays hidden, and nothing important goes with it', async ({ page }) => {
+  await open(page)
+  const top = () => page.locator('.contents').evaluate((e) => e.getBoundingClientRect().top)
+  const before = await top()
+  await button(page, 'Hide the menu row').click()
+  await expect(page.getByRole('menubar')).toHaveCount(0)
+  await expect.poll(top).toBeLessThan(before - 25) // what sits under the bar moves up
+  await expect(page.locator('.status')).toBeInViewport()
+  await editor(page).locator('p').last().click()
+  await page.keyboard.press('Control+b') // the cursor and the keys work as before
+  await page.keyboard.type('bold')
+  await expect(editor(page).locator('p').last().locator('strong')).toHaveText('bold')
+  await page.screenshot({ path: `${SHOTS}/menus-hidden.png` })
+  await saved(page)
+  await page.reload()
+  await ready(page)
+  await expect(page.getByRole('menubar')).toHaveCount(0)
+  await page.keyboard.press('Control+/')
+  await expect(page.locator('.shortcuts')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new Error('disk full') } })
+  await editor(page).locator('p').last().click()
+  await page.keyboard.type('x')
+  await expect(page.locator('.status')).toContainText('Not saved!')
+  await expect(page.locator('.status')).toBeInViewport()
+})
+
+test('the menu row can be hidden from View too, and comes back', async ({ page }) => {
+  await open(page)
+  await page.screenshot({ path: `${SHOTS}/menus-shown.png` })
+  await choose(page, 'View', 'Hide the menu row')
+  await expect(page.getByRole('menubar')).toHaveCount(0)
+  await expect(editor(page)).toBeFocused()
+  await button(page, 'Show the menu row').click()
+  await expect(page.getByRole('menubar')).toBeVisible()
+  await expect(button(page, 'Shelf')).toBeVisible()
 })

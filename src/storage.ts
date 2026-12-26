@@ -31,6 +31,7 @@ export type Settings = {
   firstUse: number
   lastBackup?: number
   folderLater?: boolean // the user said "not now" to saving in a folder
+  menusHidden?: boolean // only the toolbar shows over the page
 }
 export type Library = { notebooks: Notebook[]; sections: Section[] }
 export type Backup = Library & { app: 'paper-notes'; stamp: string; schema: number; savedAt: number; contents: Content[]; look: LookId; images?: { id: string; data: string }[] }

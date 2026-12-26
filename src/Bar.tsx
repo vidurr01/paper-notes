@@ -22,6 +22,7 @@ export type Frame = {
 type Coded = MenuItem & { code: string; run: () => void }
 
 const DOWN = 'M4.5 6.5 8 10l3.5-3.5'
+const UP = 'M4.5 9.5 8 6l3.5 3.5'
 const ICONS = {
   back: 'M10 3 5 8l5 5', search: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM10.5 10.5 14 14', settings: 'M2.5 5h6M12 5h1.5M2.5 11H4M7.5 11h6M10 3.2v3.6M5.8 9.2v3.6',
   undo: 'M5.5 3l-3 3 3 3M2.8 6h6.7a3.5 3.5 0 0 1 0 7H6', redo: 'M10.5 3l3 3-3 3M13.2 6H6.500a3.500 3.500 0 0 0 0 7H10', print: 'M4.5 6V2.5h7V6M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7v4h-7z',
@@ -54,7 +55,10 @@ function Top({ frame, menus, status }: { frame: Frame; menus?: ReactNode; status
     </div>
   )
 }
-export const EmptyBar = ({ frame }: { frame: Frame }) => <nav className="toolbar" aria-label="Writing tools"><Top frame={frame} /><div className="tray" /></nav>
+export function EmptyBar({ frame }: { frame: Frame }) {
+  const { menusHidden } = useApp().settings
+  return <nav className={`toolbar${menusHidden ? ' low' : ''}`} aria-label="Writing tools">{!menusHidden && <Top frame={frame} />}<div className="tray" /></nav>
+}
 
 /** Where the cursor was before a menu took it: in the text, or on a sticky note. */
 type Before = { current: HTMLTextAreaElement | null }
@@ -124,6 +128,8 @@ export function Bar({ editor, frame, status, font, size, setFont, setSize, paper
     { label: 'Delete this column', run: () => run().deleteColumn().run() },
     { label: 'Delete table', danger: true, run: () => run().deleteTable().run() },
   ]
+  const hidden = !!app.settings.menusHidden
+  const hide = (menusHidden: boolean) => app.setSettings({ menusHidden })
   const canCopy = on.some || !!note.current
   const menus: Record<string, MenuItem[]> = {
     File: [
@@ -146,6 +152,7 @@ export function Bar({ editor, frame, status, font, size, setFont, setSize, paper
     ],
     View: [
       { label: 'Contents list', on: frame.listOpen, run: frame.toggleList },
+      { label: 'Hide the menu row', run: () => hide(true) },
       { label: 'Paper', gap: true, items: Object.entries(PAPERS).map(([id, label]) => ({ label, on: paper === id, run: () => setPaper(id as PaperId) })) },
       { label: 'Look', items: Object.entries(LOOKS).map(([id, label]) => ({ label, on: app.settings.look === id, run: () => app.setSettings({ look: id as LookId }) })) },
     ],
@@ -211,14 +218,15 @@ export function Bar({ editor, frame, status, font, size, setFont, setSize, paper
   const side = SIDES[on.side ?? 'left']
 
   return (
-    <nav className="toolbar" aria-label="Writing tools" ref={bar}>
-      <Top frame={frame} status={status} menus={
+    <nav className={`toolbar${hidden ? ' low' : ''}`} aria-label="Writing tools" ref={bar}>
+      {/* With the row hidden, the saved message moves to the corner, because it must never be missed. */}
+      {hidden ? status : <Top frame={frame} status={status} menus={
         <div className="bar-menus" role="menubar" ref={names}>
           {row.map((name) => (
             <button key={name} {...opener(name)} onPointerEnter={(e) => { if (menu && row.includes(menu.name) && menu.name !== name) open(name, e.currentTarget) }}>{name}</button>
           ))}
         </div>
-      } />
+      } />}
       <div className="tray">
         {B(icon('undo'), 'Undo (Ctrl+Z)', false, () => run().undo().run(), !on.undo)}
         {B(icon('redo'), 'Redo (Ctrl+Y)', false, () => run().redo().run(), !on.redo)}
@@ -252,6 +260,8 @@ export function Bar({ editor, frame, status, font, size, setFont, setSize, paper
         {B(<>{icon('note')}<span className="word">Note</span></>, 'New sticky note (Alt+N)', false, tool(inserts, 'KeyN').run)}
         {B(<><span className="root">√x</span><span className="word">Formula</span></>, 'Formula (Alt+M)', false, tool(inserts, 'KeyM').run)}
         {B(<>{icon('pen')}<span className="word">Pen</span></>, 'Pen (Alt+P)', !!tool(tools, 'KeyP').on, tool(tools, 'KeyP').run)}
+        <i />
+        {B(<Icon d={hidden ? DOWN : UP} size={17} />, hidden ? 'Show the menu row' : 'Hide the menu row', false, () => hide(!hidden))}
       </div>
       {menu && (
         <Menu

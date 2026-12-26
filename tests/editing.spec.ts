@@ -135,7 +135,7 @@ test('find and replace', async ({ page }) => {
     { type: 'paragraph', content: [{ type: 'text', text: 'a' }, { type: 'hardBreak' }, { type: 'text', text: 'big ' }, { type: 'text', text: 'char', marks: [{ type: 'italic' }] }, { type: 'text', text: 'ge' }] },
   ])
   await editor(page).locator('p').first().click()
-  await page.waitForTimeout(200) // a key within a few ms of a click is undone by the click, faster than anyone types
+  await page.waitForTimeout(250) // the editor ignores a jump to the start within 0.2 s of getting the focus
   await page.keyboard.press('Control+Home')
   await page.waitForTimeout(100)
   await page.keyboard.press('Control+h')

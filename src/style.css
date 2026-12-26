@@ -55,7 +55,8 @@ button, select { font: inherit; color: inherit; }
 .pick select { appearance: none; padding: 0 21px 0 6px; }
 .pick svg { position: absolute; right: 6px; pointer-events: none; }
 /* On a small screen the pictures alone are enough */
-@media (max-width: 1200px) { .tray .word, .bar-name span, .status .count { display: none; } }
+@media (max-width: 1200px) { .tray .word, .bar-name span, .status .count { display: none; } .tray i { margin: 0 2px; } .toolbar .drop { width: 104px; } }
+.toolbar.low { padding-top: 5px; }
 .toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 5px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .toolbar button:hover:enabled { background: color-mix(in srgb, var(--bar-on) 55%, transparent); }
 .toolbar button[aria-pressed="true"] { background: var(--bar-on); }
@@ -63,7 +64,8 @@ button, select { font: inherit; color: inherit; }
 .toolbar select { height: 28px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 .status { min-width: 0; margin-right: 8px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; opacity: .8; }
-.status.failed { position: fixed; right: 14px; bottom: 10px; margin: 0; border-radius: 4px; opacity: 1; background: #9c2f22; color: #fff; font-size: 14px; padding: 8px 12px; }
+.low .status { position: fixed; right: 14px; bottom: 10px; margin: 0; padding: 2px 9px; border-radius: 4px; background: var(--bar); opacity: 1; }
+.toolbar .status.failed { position: fixed; right: 14px; bottom: 10px; margin: 0; border-radius: 4px; opacity: 1; background: #9c2f22; color: #fff; font-size: 14px; padding: 8px 12px; }
 .toast { position: fixed; inset: auto auto 18px 50%; margin: 0; border: 0; translate: -50% 0; padding: 8px 10px 8px 16px; border-radius: 5px; background: #3a2f25; color: #f7eedd; }
 .toast button { margin-left: 8px; border: 0; background: none; color: #f3cf8a; cursor: pointer; }
 .toolbar .status button { display: inline; height: auto; margin-left: 8px; padding: 0; background: none; font-size: 12px; text-decoration: underline; }
