@@ -142,22 +142,22 @@ test('outline: shows the headings and goes to them', async ({ page }) => {
   await expect(heads).toHaveCount(0)
 })
 
-test('formula sheet: every formula of the notebook, by lecture', async ({ page }) => {
+test('revision sheet: every formula of the notebook, by lecture', async ({ page }) => {
   await openWith(page, [line('Start'), formula('a', 'i=C\\frac{dv}{dt}'), ...Array.from({ length: 40 }, () => line('More')), formula('b', 'E=mc^2')], (d) => {
     d.contents[1].text = { type: 'doc', content: [formula('c', 'v=L\\frac{di}{dt}'), line('')] }
   })
-  await tool(page, 'Formula sheet')
-  await expect(page.locator('.formula-sheet h3')).toHaveText(['Capacitors', 'Inductors'])
-  await expect(page.locator('.formula-sheet b')).toHaveText(['form1.1', 'form1.2', 'form2.1'])
-  await expect(page.locator('.formula-sheet .ML__latex')).toHaveCount(3)
-  await page.screenshot({ path: `${SHOTS}/formula-sheet.png` })
+  await tool(page, 'Revision sheet')
+  await expect(page.locator('.revision-sheet h3')).toHaveText(['Capacitors', 'Inductors'])
+  await expect(page.locator('.revision-sheet b')).toHaveText(['form1.1', 'form1.2', 'form2.1'])
+  await expect(page.locator('.revision-sheet .ML__latex')).toHaveCount(3)
+  await page.screenshot({ path: `${SHOTS}/revision-sheet.png` })
   await page.evaluate(() => { window.print = () => {} })
   await button(page, 'Print or save as PDF').click()
   await expect(page.locator('.print')).toHaveCount(1)
-  writeFileSync(`${SHOTS}/formula-sheet.pdf`, await page.pdf({ preferCSSPageSize: true, printBackground: true }))
+  writeFileSync(`${SHOTS}/revision-sheet.pdf`, await page.pdf({ preferCSSPageSize: true, printBackground: true }))
   await page.evaluate(() => dispatchEvent(new Event('afterprint')))
   await expect(page.locator('.print')).toHaveCount(0)
-  await page.locator('.formula-sheet button', { hasText: 'form1.2' }).click()
+  await page.locator('.revision-sheet button', { hasText: 'form1.2' }).click()
   await expect(page.locator('.formula[data-id="b"]')).toBeInViewport()
 })
 

@@ -21,10 +21,11 @@ import { cleanPaste } from './paste'
 import { InkLayer, Pen } from './Pen'
 import { canLink, LinkPanel } from './LinkPanel'
 import { insertMath } from './mathInline'
+import { togglePoint } from './points'
 import type { Jump } from './search'
 import { allContents, getContent, keepForLater, newId, putItems, type Content, type Note, type Notebook as Book, type Section } from './storage'
 import { Shortcuts } from './Shortcuts'
-import { FormulaSheet, PdfPanel } from './Study'
+import { PdfPanel, RevisionSheet } from './Study'
 import { COLOR_COUNT, NOTE_KEYS, StickyNote } from './StickyNote'
 import type { MenuItem } from './ui'
 
@@ -101,7 +102,7 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
   const [ink, setInk] = useState(initial.ink ?? [])
   const [pen, setPen] = useState(false)
   const [covering, setCovering] = useState(false)
-  const [panel, setPanel] = useState<'formulas' | 'pdf' | 'keys' | 'link' | null>(null)
+  const [panel, setPanel] = useState<'sheet' | 'pdf' | 'keys' | 'link' | null>(null)
   const [finding, setFinding] = useState(0) // counts the calls, 0 when closed
   const [font, setFont] = useState<FontId>(initial.font)
   const [size, setSize] = useState<SizeId>(initial.size)
@@ -568,6 +569,13 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
     setCovering(on)
   }
 
+  const point = () => {
+    const done = togglePoint(editor)
+    if (!done) return app.say('First select the words you want in the revision sheet. Formulas with a number are in it by themselves, and code cannot be added yet.')
+    if (done === 'added') app.say('Added to the revision sheet', { label: 'Open it', run: () => setPanel('sheet') })
+    else app.say('Taken off the revision sheet')
+  }
+
   /** Pasting from a menu. The browser asks once whether that's allowed. */
   const paste = async (plain: boolean) => {
     try {
@@ -594,7 +602,8 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
     { code: 'KeyP', keys: 'Alt+P', label: 'Pen', on: pen, run: () => penOut(!pen) },
     { code: 'KeyW', keys: 'Alt+W', label: 'Mark as an answer', run: () => { if (!toggleAnswer(editor)) app.say('First select the answer: words, a formula or a picture. Code cannot be hidden yet.') } },
     { code: 'KeyH', keys: 'Alt+H', label: 'Hide the answers', on: covering, run: () => study(!covering) },
-    { code: 'KeyG', keys: 'Alt+G', label: 'Formula sheet', run: () => setPanel('formulas') },
+    { code: 'Point', keys: 'Alt+Shift+G', label: 'Add to revision sheet', run: () => point() },
+    { code: 'KeyG', keys: 'Alt+G', label: 'Revision sheet', run: () => setPanel('sheet') },
     { code: 'Find', keys: 'Ctrl+H', label: 'Find and replace', run: () => setFinding((n) => n + 1) },
     { code: 'PDF', keys: 'Ctrl+P', label: 'Print or save as PDF', run: () => setPanel('pdf') },
   ]
@@ -627,6 +636,11 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'Slash' && !document.querySelector('dialog[open]')) {
         e.preventDefault()
         return setPanel('keys')
+      }
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyG' && !document.querySelector('dialog[open]')) {
+        e.preventDefault()
+        if (!e.repeat) insertsNow.current.find((i) => i.code === 'Point')!.run()
+        return
       }
       const insert = e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !document.querySelector('dialog[open]') && insertsNow.current.find((i) => i.code === e.code)
       if (insert) {
@@ -688,9 +702,9 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
       {panel === 'keys' && <Shortcuts inserts={inserts} tools={tools} onClose={() => setPanel(null)} />}
       {panel === 'link' && <LinkPanel editor={editor} onClose={() => setPanel(null)} />}
       {finding > 0 && <FindBar editor={editor} notes={notesInOrder} setNotes={writeNotes} call={finding} say={app.say} onClose={() => setFinding(0)} />}
-      {panel === 'formulas' && <FormulaSheet book={bookNow} onClose={() => setPanel(null)} />}
+      {panel === 'sheet' && <RevisionSheet book={bookNow} onClose={() => setPanel(null)} />}
       {panel === 'pdf' && <PdfPanel book={bookNow} open={initial.id} pages={pages} page={clamp(Math.floor((innerHeight / 2 - layer.current!.getBoundingClientRect().top) / STRIDE) + 1, 1, pages)} onClose={() => setPanel(null)} />}
-      <RightClick editor={editor} covering={covering} onPaste={paste} say={app.say} actions={{ answer: tools.find((t) => t.code === 'KeyW')!, hide: tools.find((t) => t.code === 'KeyH')!, link: inserts.find((i) => i.code === 'Link')! }} />
+      <RightClick editor={editor} covering={covering} onPaste={paste} say={app.say} actions={{ answer: tools.find((t) => t.code === 'KeyW')!, hide: tools.find((t) => t.code === 'KeyH')!, link: inserts.find((i) => i.code === 'Link')!, point: tools.find((t) => t.code === 'Point')! }} />
       {covering && !pen && (
         <div className="float-bar" role="toolbar" aria-label="Study tools">
           <span>Click a strip to see the answer</span>

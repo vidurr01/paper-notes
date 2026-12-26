@@ -10,6 +10,7 @@ import { blocks } from './blocks'
 import { Finder } from './find'
 import { formats } from './format'
 import { MathInline } from './mathInline'
+import { Point } from './points'
 
 export const extensions = [
   StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, blockquote: false, horizontalRule: false, hardBreak: false, link: false }),
@@ -45,6 +46,7 @@ export const extensions = [
   MathInline,
   Highlight,
   Answer,
+  Point,
   Align,
   ...formats,
   Finder,

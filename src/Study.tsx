@@ -1,48 +1,79 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import type { JSONContent } from '@tiptap/core'
 import { byOrder, plural, useApp } from './app-context'
 import { loadMath } from './blocks'
-import { allFormulas, type Formula } from './formulas'
+import { formulaLabel } from './formulas'
+import { entriesOf, type Entry } from './points'
 import { buildLectures, printOnly } from './print'
 import { allContents, type Notebook, type Section } from './storage'
 import { Modal } from './ui'
 
 const lecturesOf = (all: Section[], book: string) => all.filter((s) => s.notebook === book && !s.deleted).sort(byOrder)
 
-/** Every formula of the notebook, by lecture. */
-export function FormulaSheet({ book, onClose }: { book: Notebook; onClose: () => void }) {
+type Draw = (latex: string) => string
+const TAGS: Record<string, keyof JSX.IntrinsicElements> = { bold: 'strong', italic: 'em', underline: 'u', strike: 's', highlight: 'mark', superscript: 'sup', subscript: 'sub' }
+/** A piece of a sentence, with its looks and its small formulas. */
+function Piece({ node, draw }: { node: JSONContent; draw: Draw | null }) {
+  if (node.type === 'mathInline') return <span dangerouslySetInnerHTML={{ __html: draw ? draw(`\\textstyle ${node.attrs!.latex}`) : '' }} />
+  if (node.type === 'formulaRef') return formulaLabel(node.attrs!.to)
+  if (node.type !== 'text') return ' '
+  return (node.marks ?? []).reduce<ReactNode>((inside, m) => {
+    const Tag = TAGS[m.type]
+    return Tag ? <Tag>{inside}</Tag> : inside
+  }, node.text)
+}
+
+/** Every formula and every important point of the notebook, by lecture. */
+export function RevisionSheet({ book, onClose }: { book: Notebook; onClose: () => void }) {
   const app = useApp()
-  const [draw, setDraw] = useState<((latex: string) => string) | null>(null)
+  const [draw, setDraw] = useState<Draw | null>(null)
+  const [groups, setGroups] = useState<{ s: Section; list: Entry[] }[] | null>(null)
   const sheet = useRef<HTMLDivElement>(null)
-  useEffect(() => void loadMath().then((m) => setDraw(() => (latex: string) => m.convertLatexToMarkup(latex))), [])
-  const groups = useMemo(() => {
-    const all = allFormulas().filter((f) => f.latex)
-    const inOrder = (a: Formula, b: Formula) => a.label.localeCompare(b.label, undefined, { numeric: true })
-    return lecturesOf(app.lib.sections, book.id).map((s) => ({ s, list: all.filter((f) => f.section === s.id).sort(inOrder) })).filter((g) => g.list.length)
+  useEffect(() => {
+    dispatchEvent(new Event('paper-notes:flush')) // include what was marked a moment ago
+    void allContents().then((all) => {
+      const texts = new Map(all.map((c) => [c.id, c.text]))
+      setGroups(lecturesOf(app.lib.sections, book.id).map((s) => ({ s, list: entriesOf(texts.get(s.id) ?? null) })).filter((g) => g.list.length))
+    })
   }, [app.lib, book.id])
+  // The part that draws formulas is big, so a notebook without any does without it.
+  const needsMath = !!groups?.some((g) => g.list.some((e) => 'formula' in e || e.words.some((w) => w.type === 'mathInline')))
+  useEffect(() => {
+    if (needsMath) void loadMath().then((m) => setDraw(() => (latex: string) => m.convertLatexToMarkup(latex)))
+  }, [needsMath])
 
   function print() {
     const page = document.createElement('div')
-    page.className = 'print formula-print'
-    page.append(Object.assign(document.createElement('h1'), { textContent: `${book.name}: formulas` }), sheet.current!.cloneNode(true))
-    void printOnly(page, `${book.name} formulas`)
+    page.className = 'print sheet-print'
+    page.append(Object.assign(document.createElement('h1'), { textContent: `${book.name}: revision sheet` }), sheet.current!.cloneNode(true))
+    void printOnly(page, `${book.name} revision sheet`)
+  }
+  const go = (s: Section, e: Entry) => {
+    onClose()
+    app.jumpTo(book.id, 'formula' in e ? { section: s.id, formula: e.formula } : { section: s.id, block: e.block, from: e.from, length: e.length })
   }
   return (
-    <Modal title={`${book.name}: formulas`} onClose={onClose} wide>
-      {!groups.length && <p>This notebook has no formulas yet. Add one with Insert, or press Alt+M.</p>}
-      <div className="formula-list formula-sheet" ref={sheet}>
-        {groups.map(({ s, list }) => (
+    <Modal title={`${book.name}: revision sheet`} onClose={onClose} wide>
+      {groups?.length === 0 && <p>Nothing here yet. Select an important sentence in your notes, right-click it, and choose <b>Add to revision sheet</b>. Formulas you write with Alt+M come here by themselves.</p>}
+      <div className="formula-list revision-sheet" ref={sheet}>
+        {groups?.map(({ s, list }) => (
           <section key={s.id}>
             <h3>{s.title}</h3>
-            {list.map((f) => (
-              <button key={f.id} title="Go to this formula" onClick={() => { onClose(); app.jumpTo(book.id, { section: f.section, formula: f.id }) }}>
-                <b>{f.label}</b>
-                <span dangerouslySetInnerHTML={{ __html: draw ? draw(f.latex) : '' }} />
+            {list.map((e, i) => 'formula' in e ? (
+              <button key={i} title="Go to this formula" onClick={() => go(s, e)}>
+                <b>{formulaLabel(e.formula)}</b>
+                <span dangerouslySetInnerHTML={{ __html: draw ? draw(e.latex) : '' }} />
+              </button>
+            ) : (
+              <button key={i} className="fact" title="Go to this point" onClick={() => go(s, e)}>
+                <b aria-hidden>★</b>
+                <span>{e.words.map((w, n) => <Piece key={n} node={w} draw={draw} />)}</span>
               </button>
             ))}
           </section>
         ))}
       </div>
-      {!!groups.length && <div className="answers"><button className="main" disabled={!draw} onClick={print}>Print or save as PDF</button></div>}
+      {!!groups?.length && <div className="answers"><button className="main" disabled={needsMath && !draw} onClick={print}>Print or save as PDF</button></div>}
     </Modal>
   )
 }

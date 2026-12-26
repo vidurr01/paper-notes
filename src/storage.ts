@@ -4,7 +4,7 @@ import { KINDS, type Stroke } from './ink'
 import { FONTS, LOOKS, PAPERS, SIZES, type FontId, type LookId, type PaperId, type SizeId } from './paper'
 
 /** Raise when the shape of saved data changes, and convert older data in cleanLibrary(). */
-export const SCHEMA = 5 // 2 added pictures, formulas, code and tables; 3 pen drawings and answers; 4 raised and lowered letters; 5 formulas in a sentence
+export const SCHEMA = 6 // 2 added pictures, formulas, code and tables; 3 pen drawings and answers; 4 raised and lowered letters; 5 formulas in a sentence; 6 important points
 
 export type Note = {
   id: string

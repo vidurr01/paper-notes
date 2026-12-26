@@ -4,6 +4,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { hasAnswers, isAnswer } from './answers'
 import { clearFormatting, openLink } from './format'
 import { canLink, removeLink } from './LinkPanel'
+import { canPoint, isPoint } from './points'
 import { BOX_NAMES, boxAt, deleteBox } from './blocks'
 import { Icon, Menu, type MenuItem } from './ui'
 
@@ -78,7 +79,7 @@ type Action = MenuItem & { run: () => void }
  */
 export function RightClick({ editor, actions, covering, onPaste, say }: {
   editor: Editor
-  actions: { answer: Action; hide: Action; link: Action } // shared with the Insert and Tools menus
+  actions: { answer: Action; hide: Action; link: Action; point: Action } // shared with the Insert and Tools menus
   covering: boolean
   onPaste: (plain: boolean) => Promise<void>
   say: (text: string) => void
@@ -99,7 +100,7 @@ export function RightClick({ editor, actions, covering, onPaste, say }: {
         if (!inside) view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, box.pos)))
       } else if (!inside) {
         const $spot = state.doc.resolve(spot)
-        const marked = getMarkRange($spot, state.schema.marks.answer) ?? getMarkRange($spot, state.schema.marks.highlight) ?? getMarkRange($spot, state.schema.marks.link)
+        const marked = getMarkRange($spot, state.schema.marks.answer) ?? getMarkRange($spot, state.schema.marks.point) ?? getMarkRange($spot, state.schema.marks.highlight) ?? getMarkRange($spot, state.schema.marks.link)
         if (!marked && !box) return
         view.dispatch(state.tr.setSelection(marked ? TextSelection.create(state.doc, marked.from, marked.to) : TextSelection.near($spot)))
       }
@@ -147,6 +148,7 @@ export function RightClick({ editor, actions, covering, onPaste, say }: {
     { label: 'Remove link', run: () => removeLink(editor) },
   )
   else if (some && canLink(editor)) items.push({ ...actions.link, label: 'Add a link', gap: true })
+  if (canPoint(editor)) items.push({ ...actions.point, label: isPoint(editor) ? 'Take off revision sheet' : 'Add to revision sheet', gap: true })
   if (some && box !== 'codeBlock') items.push(
     { ...actions.answer, label: isAnswer(editor) ? 'Not an answer' : 'Mark as an answer', gap: true },
     { ...actions.hide, on: undefined, label: covering ? 'Show all answers' : 'Hide all answers', disabled: !covering && !hasAnswers(editor) },

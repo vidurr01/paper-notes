@@ -195,6 +195,9 @@ html[data-look="linen"] .page::after {
 .covered::selection, .covered *::selection { color: transparent !important; }
 .answer:has(.covered) { text-decoration-color: transparent; }
 .covered { cursor: pointer; }
+/* Important points: ruled twice, as in an exercise book */
+.point { text-decoration: underline double 1px color-mix(in srgb, var(--ink) 55%, transparent); text-underline-offset: 3px; }
+.point:has(.covered) { text-decoration-color: transparent; }
 .flow span.covered { background: linear-gradient(#fff6, transparent 25% 80%, #0000001f), repeating-linear-gradient(90deg, #0000000a 0 2px, transparent 2px 5px), var(--strip); border-radius: 2px 3px 2px 4px; box-shadow: 0 1px 2px #2a180a59; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .flow span.covered * { background: none !important; }
 html { --strip: #e3cf9b; }
@@ -529,8 +532,11 @@ html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760p
 .outline .level-2 { padding-left: 26px; }
 .outline .level-3 { padding-left: 38px; opacity: .8; }
 
-.modal .formula-sheet section { padding: 12px 0 6px; border: 0; }
-.modal .formula-sheet section button { margin: 0; }
+.modal .revision-sheet section { padding: 12px 0 6px; border: 0; }
+.modal .revision-sheet section button { margin: 0; }
+.revision-sheet .fact > span { padding: 4px 0; font: 19px/26px "Patrick Hand"; white-space: pre-wrap; overflow-wrap: anywhere; }
+.revision-sheet .fact > b { color: #b5762a; font-size: 16px; }
+.revision-sheet mark { padding: 0 2px; border-radius: 3px; background: #f3d98a; color: inherit; }
 .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 16px; padding: 0; border: 0; }
 .picks legend { padding: 0 0 6px; font-weight: 700; }
 .picks label { display: flex; gap: 9px; align-items: start; min-width: 0; padding: 10px 12px; border: 1px solid #8c6f4a80; border-radius: 5px; background: #fffaf0; cursor: pointer; }
@@ -545,7 +551,7 @@ html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760p
 .print-page { position: relative; width: 210mm; height: 296.9mm; overflow: hidden; break-after: page; background: var(--sheet); }
 .print-page:last-child { break-after: auto; }
 .print .page { content-visibility: visible; inset: 0; height: auto; border-radius: 0; box-shadow: none !important; }
-.print .answer { text-decoration: none; }
+.print :is(.answer, .point) { text-decoration: none; }
 .print pre { -webkit-mask: none !important; mask: none !important; }
 .print .soft-break::after, .print .formula-label { cursor: default; }
 .note-words { position: absolute; inset: 27px 6px 14px 14px; overflow: hidden; font: 19px/23px "Patrick Hand"; color: #3a2d1c; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -561,9 +567,9 @@ html .plain-paper { --sheet: #fff; --ink: #1c1c1c; --soft-ink: #5a5a5a; --margin
   body::before { content: none; }
   body:has(> .print) > :not(.print) { display: none !important; }
   .print { display: block; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .formula-print { page: sheet; color: #1c1c1c; }
-  .formula-print h1 { margin: 0 0 8mm; font: 30px "Patrick Hand"; }
-  .formula-print h3 { margin: 6mm 0 2mm; font: 700 19px "Patrick Hand"; break-after: avoid; }
-  .formula-print .formula-list { max-height: none; overflow: visible; }
-  .formula-print button { display: flex; align-items: center; gap: 18px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid #ccc; background: none; color: inherit; text-align: left; break-inside: avoid; }
+  .sheet-print { page: sheet; color: #1c1c1c; }
+  .sheet-print h1 { margin: 0 0 8mm; font: 30px "Patrick Hand"; }
+  .sheet-print h3 { margin: 6mm 0 2mm; font: 700 19px "Patrick Hand"; break-after: avoid; }
+  .sheet-print .formula-list { max-height: none; overflow: visible; }
+  .sheet-print button { display: flex; align-items: center; gap: 18px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid #ccc; background: none; color: inherit; text-align: left; break-inside: avoid; }
 }
