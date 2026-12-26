@@ -1,5 +1,5 @@
 import { dayName } from './copy'
-import { cleanLibrary, exportWithPictures, type Backup, type Library } from './storage'
+import { cleanLibrary, exportWithPictures, getImage, imageIds, type Backup, type Library } from './storage'
 
 const DAY = 86_400_000
 
@@ -13,6 +13,13 @@ export async function downloadBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 export const readBackup = async (file: File): Promise<Backup> => cleanLibrary(await file.text())
+
+/** How many pictures its notes mention that are neither in the file nor here. The automatic copy keeps them in separate files. */
+export async function missingPictures(b: Backup) {
+  const inside = new Set(b.images?.map((i) => i.id))
+  const lost = await Promise.all([...imageIds(b.contents)].filter((id) => !inside.has(id)).map(async (id) => !(await getImage(id))))
+  return lost.filter(Boolean).length
+}
 
 export const contains = (b: Library) => {
   const books = b.notebooks.filter((n) => !n.deleted)

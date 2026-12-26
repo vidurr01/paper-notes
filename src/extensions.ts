@@ -61,6 +61,16 @@ export const extensions = [
 ]
 
 const schema = getSchema(extensions)
+/** Saved text with every detail filled in, or null when nothing is written. Older files leave newer details out. */
+export function fullText(text: JSONContent | null): JSONContent | null {
+  if (!text) return null
+  try {
+    const doc = schema.nodeFromJSON(text)
+    return doc.childCount === 1 && doc.firstChild!.type.name === 'paragraph' && !doc.firstChild!.childCount ? null : doc.toJSON()
+  } catch {
+    return text
+  }
+}
 /** False when saved text can't be shown completely. It must not be opened then, or saving would lose the rest. */
 export function canOpen(text: JSONContent | null) {
   if (!text) return true

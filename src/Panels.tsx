@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { addNotes } from './add'
 import { byOrder, plural, useApp } from './app-context'
-import { contains, downloadBackup, readBackup } from './backup'
+import { contains, downloadBackup, missingPictures, readBackup } from './backup'
 import { allowCopy, keepBrowserNotes, stopCopy, takeFoundNotes, useCopy } from './copy'
 import { chooseDrive, driveReady } from './drive'
 import { chooseFolder, folderSupported } from './folder'
 import { LOOKS, type LookId } from './paper'
 import { buildIndex, search } from './search'
-import { getKey, importLibrary, type Backup } from './storage'
+import { exportLibrary, getKey, importLibrary, type Backup } from './storage'
 import { Modal } from './ui'
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -66,17 +67,41 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const file = useRef<HTMLInputElement>(null)
   const [problem, setProblem] = useState('')
   const [undo, setUndo] = useState<Backup | null>(null)
+  const [chosen, setChosen] = useState<{ notes: Backup; lost: number } | null>(null)
   useEffect(() => void getKey('beforeRestore').then((b: Backup | undefined) => setUndo(b && b.notebooks.length ? b : null)), [app.lib])
   const attempt = (job: () => Promise<unknown>) => () => {
     setProblem('')
     job().catch((e) => { console.error(e); setProblem((e as Error).message) })
   }
-  async function restore(b: Backup, title: string) {
-    const here = contains(app.lib)
+  const here = contains(app.lib)
+  const mine = `the ${plural(here.notebooks, 'notebook')} and ${plural(here.lectures, 'lecture')} here now`
+  async function open(f: File) {
+    const notes = await readBackup(f)
+    const lost = await missingPictures(notes)
+    if (here.notebooks || lost) setChosen({ notes, lost })
+    else await restore(notes)
+  }
+  async function add(b: Backup) {
+    await app.leave()
+    const { library, notebooks, lectures, copies } = addNotes(await exportLibrary(), b)
+    if (!notebooks && !lectures) {
+      app.say('You already have everything in this file. Nothing was added.')
+      return onClose()
+    }
+    await importLibrary(library)
+    await app.reload()
+    const what = [notebooks && plural(notebooks, 'notebook'), lectures && plural(lectures, 'lecture')].filter(Boolean).join(' and ')
+    app.say(`Added ${what}.${copies.length ? ` ${copies.length === 1 ? `"${copies[0]}" is` : `${copies.length} of them are`} beside your own, because the two are different.` : ''}`)
+    onClose()
+  }
+  async function undoLast(b: Backup) {
     if (here.notebooks && !(await app.ask({
-      title, yes: 'Replace my notes', danger: true,
-      body: `This holds ${summary(b)}. It replaces the ${plural(here.notebooks, 'notebook')} and ${plural(here.lectures, 'lecture')} here now. You can undo this from Settings.`,
+      title: 'Undo the last restore or add?', yes: 'Replace my notes', danger: true,
+      body: `This holds ${summary(b)}. It replaces ${mine}, with anything written since. You can undo this from Settings.`,
     }))) return
+    await restore(b)
+  }
+  async function restore(b: Backup) {
     await app.leave()
     await importLibrary(b)
     await app.reload()
@@ -118,15 +143,33 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <p>For an extra copy, or to move your notes to another device. You don't need this every time if automatic saving is set up above.</p>
         <p>{app.settings.lastBackup ? `Last backup: ${when(app.settings.lastBackup)}.` : 'No backup made yet.'}</p>
         <button onClick={attempt(async () => { await downloadBackup(); app.setSettings({ lastBackup: Date.now() }) })}>Back up everything</button>
-        <button onClick={() => file.current!.click()}>Restore from a file</button>
+        <button onClick={() => file.current!.click()}>Restore or add from a file</button>
         <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Backup file" onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) attempt(async () => restore(await readBackup(f), 'Restore this backup?'))()
+          if (f) attempt(() => open(f))()
         }} />
-        {undo && <button onClick={attempt(() => restore(undo, 'Undo the last restore?'))}>Undo last restore</button>}
+        {undo && <button onClick={attempt(() => undoLast(undo))}>Undo last restore or add</button>}
       </section>
       {problem && <p className="problem" role="alert">{problem}</p>}
+      {chosen && (
+        <Modal title="Open this backup?" onClose={() => setChosen(null)}>
+          <p>It holds {summary(chosen.notes)}.</p>
+          {chosen.lost > 0 && <p><b>{plural(chosen.lost, 'picture')} can't be found in this file.</b> The file paper-notes.json keeps pictures separately. To bring them too, use "Back up everything" where the notes come from, and open that file instead.</p>}
+          {here.notebooks > 0 && <>
+            <p><b>Add</b> keeps your notes exactly as they are and brings in what you don't have. If a lecture differs from yours, you get both.</p>
+            <p><b>Replace</b> swaps {mine} for the ones in the file.</p>
+            <p className="hint">You can undo either one in Settings.</p>
+          </>}
+          <div className="answers">
+            <button onClick={() => setChosen(null)}>Cancel</button>
+            {here.notebooks > 0 && <button className="danger" onClick={() => { setChosen(null); attempt(() => restore(chosen.notes))() }}>Replace my notes</button>}
+            {here.notebooks > 0
+              ? <button data-start className="main" onClick={() => { setChosen(null); attempt(() => add(chosen.notes))() }}>Add to my notes</button>
+              : <button data-start className="main" onClick={() => { setChosen(null); attempt(() => restore(chosen.notes))() }}>Bring these notes in</button>}
+          </div>
+        </Modal>
+      )}
       <p className="hint"><a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
     </Modal>
   )

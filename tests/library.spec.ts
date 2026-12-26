@@ -230,7 +230,7 @@ test('restoring while a lecture is open is not overwritten by it, and can be und
   await button(page, 'Capacitors').click()
   await expect(editor(page)).toHaveText('From the backup')
   await button(page, 'Settings').click()
-  await button(page, 'Undo last restore').click()
+  await button(page, 'Undo last restore or add').click()
   await button(page, 'Replace my notes').click()
   await button(page, 'Open Circuits').click()
   await button(page, 'Capacitors').click()
