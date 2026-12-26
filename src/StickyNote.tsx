@@ -265,7 +265,7 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
   }
 
   // One list for the menu and the shortcuts, so they can't disagree. `code` is the key pressed with Alt.
-  const actions: (MenuItem & { code: string; layer?: boolean })[] = [
+  const actions: (MenuItem & { code: string; run: () => void; layer?: boolean })[] = [
     { code: 'KeyA', keys: 'Alt+A', label: 'Attach to text', on: !!note.anchor, run: () => onAttach(note.id, !note.anchor) },
     { code: 'KeyT', keys: 'Alt+T', label: FIX_LABEL[note.fix ?? 'none'], run: () => onChange(note.id, { fix: NEXT_FIX[note.fix ?? 'none'] }) },
     { code: 'KeyS', keys: 'Alt+S', label: note.tilt ? 'Straighten' : 'Tilt again', run: toggleTilt },

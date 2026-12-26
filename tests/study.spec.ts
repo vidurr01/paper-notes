@@ -372,14 +372,15 @@ test('print: all, the current page, or chosen pages', async ({ page }) => {
   await over()
 })
 
-test('shortcuts: the i button lists them all, and the listed ones work', async ({ page }) => {
+test('shortcuts: the Help menu lists them all, and the listed ones work', async ({ page }) => {
   await openWith(page, [line('Some words'), line('')])
-  // The toolbar stays on one row, also at its fullest
+  // The bar keeps its two rows, also at its fullest
   await editor(page).locator('p').nth(1).click()
   await page.keyboard.press('Alt+b')
   await expect(page.locator('.flow td')).toHaveCount(6)
-  expect((await page.locator('.toolbar').boundingBox())!.height).toBeLessThan(45)
-  await button(page, 'Keyboard shortcuts').click()
+  expect((await page.locator('.toolbar').boundingBox())!.height).toBeLessThan(95)
+  await button(page, 'Help').click()
+  await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click()
   const all = (await page.locator('.shortcuts kbd').allTextContents()).join(' | ')
   for (const [, key] of readFileSync('src/StickyNote.tsx', 'utf8').matchAll(/keys: '([^']+)'/g)) expect(all).toContain(key)
   for (const [, key] of readFileSync('src/Notebook.tsx', 'utf8').matchAll(/keys: '((?:Alt|Ctrl)[^']+)'/g)) expect(all).toContain(key)

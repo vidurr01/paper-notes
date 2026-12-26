@@ -71,13 +71,14 @@ export function BoxBin({ editor, onDeleted }: { editor: Editor; onDeleted: (name
   )
 }
 
+type Action = MenuItem & { run: () => void }
 /**
  * The menu for the right mouse button. It opens on selected text, highlights, answers and boxes.
  * Anywhere else the browser's own menu opens, because that one can correct spelling.
  */
 export function RightClick({ editor, actions, covering, onPaste, say }: {
   editor: Editor
-  actions: { answer: MenuItem; hide: MenuItem; link: MenuItem } // shared with the Insert and Tools menus
+  actions: { answer: Action; hide: Action; link: Action } // shared with the Insert and Tools menus
   covering: boolean
   onPaste: (plain: boolean) => Promise<void>
   say: (text: string) => void

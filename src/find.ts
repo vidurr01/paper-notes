@@ -110,7 +110,7 @@ function show(editor: Editor) {
     h.kind === 'text' ? editor.view.coordsAtPos(h.from)
     : h.kind === 'formula' ? (editor.view.nodeDOM(h.from) as HTMLElement).getBoundingClientRect()
     : document.querySelector(`[data-note="${CSS.escape(h.id)}"]`)!.getBoundingClientRect()
-  if (top < 130 || bottom > innerHeight - 60) scrollBy({ top: (top + bottom) / 2 - innerHeight / 2 })
+  if (top < 180 || bottom > innerHeight - 60) scrollBy({ top: (top + bottom) / 2 - innerHeight / 2 })
 }
 export function find(editor: Editor, words: string, exact: boolean) {
   const { hits, at } = key.getState(editor.state)!

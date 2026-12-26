@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
-import { setSide, sideOf, type Side } from './align'
 import { coverAnswers, hasAnswers, toggleAnswer } from './answers'
 import { byOrder, plural, useApp } from './app-context'
 import { insertBlock, insertCode, insertFormula, insertTable } from './blocks'
+import { Bar, EmptyBar, type Frame } from './Bar'
 import { BoxBin, RightClick } from './BoxTools'
 import { Contents } from './Contents'
 import { canOpen, extensions } from './extensions'
@@ -16,7 +16,7 @@ import { openLink } from './format'
 import { FormulaPicker } from './FormulaPicker'
 import { addImage } from './images'
 import { bounds, fromCorner, touches, type Stroke } from './ink'
-import { alignFontToRules, FONTS, LINE, layoutPages, PAGE_H, PAGE_W, PAPERS, SIZES, STRIDE, TOP, type FontId, type PaperId, type SizeId } from './paper'
+import { alignFontToRules, LINE, layoutPages, PAGE_H, PAGE_W, STRIDE, TOP, type FontId, type PaperId, type SizeId } from './paper'
 import { cleanPaste } from './paste'
 import { InkLayer, Pen } from './Pen'
 import { canLink, LinkPanel } from './LinkPanel'
@@ -25,7 +25,7 @@ import { allContents, getContent, keepForLater, newId, putItems, type Content, t
 import { Shortcuts } from './Shortcuts'
 import { FormulaSheet, PdfPanel } from './Study'
 import { COLOR_COUNT, NOTE_KEYS, StickyNote } from './StickyNote'
-import { Icon, Menu, type MenuItem } from './ui'
+import type { MenuItem } from './ui'
 
 /** A heading in the open lecture, and which block of text it is. */
 export type Heading = { text: string; level: number; block: number }
@@ -39,6 +39,7 @@ export function Notebook({ book, section, jump }: { book: Book; section: Section
   const [error, setError] = useState('')
   const [list, setList] = useState(innerWidth >= WIDE)
   const [outline, setOutline] = useState<Heading[]>([])
+  const [naming, setNaming] = useState<string | null>(null)
   const id = section?.id
 
   useEffect(() => {
@@ -60,16 +61,29 @@ export function Notebook({ book, section, jump }: { book: Book; section: Section
     return () => void (current = false)
   }, [id])
 
-  const contents = list && <Contents book={book} open={id} outline={outline} narrow={() => innerWidth < WIDE && setList(false)} />
-  const toggle = () => setList((v) => !v)
+  async function add() {
+    const now = Date.now()
+    const count = app.lib.sections.filter((s) => s.notebook === book.id && !s.deleted).length
+    const s: Section = { id: newId(), notebook: book.id, title: `Lecture ${count + 1}`, order: count, created: now }
+    await putItems({ contents: [{ ...app.settings.style, id: s.id, text: null, notes: [], updated: now }] })
+    app.put({ sections: [s] })
+    app.go(book.id, s.id)
+    setList(true) // the name is written there
+    setNaming(s.id)
+  }
+  const contents = list && <Contents book={book} open={id} outline={outline} narrow={() => innerWidth < WIDE && setList(false)} naming={naming} setNaming={setNaming} add={() => void add()} />
+  const frame: Frame = {
+    book: book.name, lecture: section?.title ?? '', listOpen: list, toggleList: () => setList((v) => !v),
+    newLecture: () => void add(), rename: () => { setList(true); setNaming(id ?? null) },
+  }
   // The contents list stays in place while lectures load, so naming a new one isn't interrupted.
   return (
     <>
       {contents}
       {content && content.id === id ? (
-        <Lecture key={content.id} book={book.id} onOutline={setOutline} initial={content} jump={jump?.section === content.id ? jump : null} listOpen={list} toggleList={toggle} />
+        <Lecture key={content.id} book={book.id} onOutline={setOutline} initial={content} jump={jump?.section === content.id ? jump : null} frame={frame} />
       ) : (
-        <nav className="toolbar" aria-label="Writing tools"><Nav listOpen={list} toggleList={toggle} /></nav>
+        <EmptyBar frame={frame} />
       )}
       {error && <p className="fatal" role="alert">This lecture couldn't be opened, so nothing was changed. Reload to try again. ({error})</p>}
       {!id && <p className="fatal">This notebook has no lectures yet. Add one from the contents list.</p>}
@@ -77,18 +91,8 @@ export function Notebook({ book, section, jump }: { book: Book; section: Section
   )
 }
 
-function Nav({ listOpen, toggleList }: { listOpen: boolean; toggleList: () => void }) {
-  const app = useApp()
-  return (
-    <>
-      <button onClick={() => app.go()} title="Back to the shelf"><Icon d="M10 3 5 8l5 5" /> Shelf</button>
-      <button aria-pressed={listOpen} onClick={toggleList}>Contents</button>
-    </>
-  )
-}
-
-function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
-  book: string; onOutline: (h: Heading[]) => void; initial: Content; jump: (Jump & { key: number }) | null; listOpen: boolean; toggleList: () => void
+function Lecture({ book, onOutline, initial, jump, frame }: {
+  book: string; onOutline: (h: Heading[]) => void; initial: Content; jump: (Jump & { key: number }) | null; frame: Frame
 }) {
   const app = useApp()
   const copy = useCopy()
@@ -136,6 +140,9 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     editorProps: {
+      // Keep the line being written out from under the bar.
+      scrollThreshold: { top: 110, bottom: 40, left: 0, right: 0 },
+      scrollMargin: { top: 120, bottom: 60, left: 5, right: 5 },
       attributes: { 'aria-label': 'Page text' },
       transformPastedHTML: cleanPaste,
       handlePaste(_view, event) {
@@ -579,7 +586,7 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
   }
 
   // One list for the Tools menu and its shortcuts, like the one for Insert.
-  const tools: (MenuItem & { code: string })[] = [
+  const tools: (MenuItem & { code: string; run: () => void })[] = [
     { code: 'KeyP', keys: 'Alt+P', label: 'Pen', on: pen, run: () => penOut(!pen) },
     { code: 'KeyW', keys: 'Alt+W', label: 'Mark as an answer', run: () => { if (!toggleAnswer(editor)) app.say('First select the answer: words, a formula or a picture. Code cannot be hidden yet.') } },
     { code: 'KeyH', keys: 'Alt+H', label: 'Hide the answers', on: covering, run: () => study(!covering) },
@@ -588,7 +595,7 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
     { code: 'PDF', keys: 'Ctrl+P', label: 'Print or save as PDF', run: () => setPanel('pdf') },
   ]
   // One list for the Insert menu and its shortcuts. `code` is the key pressed with Alt.
-  const inserts: (MenuItem & { code: string })[] = [
+  const inserts: (MenuItem & { code: string; run: () => void })[] = [
     { code: 'KeyN', keys: 'Alt+N', label: 'Sticky note', run: add },
     { code: 'Link', keys: 'Ctrl+K', label: 'Link', run: () => (canLink(editor) ? setPanel('link') : app.say("A link can't go here. Put the cursor in normal text first.")) },
     { code: 'KeyM', keys: 'Alt+M', label: 'Formula', run: () => insertFormula(editor) },
@@ -649,18 +656,24 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
 
   const bookNow = app.lib.notebooks.find((n) => n.id === book)!
   const where = copy.kind === 'drive' ? 'Google Drive' : 'Folder'
+  const place = copy.kind === 'drive' ? 'Google Drive' : 'your folder'
+  // Only says the copy is there once the newest words are.
+  const kept = copy.status !== 'ok' && copy.status !== 'saving' ? 'Saved in this browser' : copy.status === 'saving' || copy.waiting ? `Saving to ${place}…` : `Saved to ${place}`
   const copyNote = copy.status === 'ask' ? `${where} copy is paused` : copy.status === 'error' ? `${where} copy isn't working` : ''
 
   return (
     <>
-      <Toolbar editor={editor} font={font} size={size} setFont={setFont} setSize={setSize} paper={paper} setPaper={setPaper} inserts={inserts} tools={tools} showKeys={() => setPanel('keys')}>
-        <Nav listOpen={listOpen} toggleList={toggleList} />
-      </Toolbar>
-      <div className={`status ${saveState}`} role="status">
-        {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : 'Not saved! Copy your latest text somewhere safe. Trying again…'}
-        <span className="count"> · {plural(pages, 'page')}</span>
-        {copyNote && <button onMouseDown={(e) => e.preventDefault()} onClick={() => (copy.status === 'ask' ? void allowCopy().catch((e) => app.say(e.message)) : app.openSettings())}>{copyNote}. {copy.status === 'ask' ? 'Continue' : 'Details'}</button>}
-      </div>
+      <Bar
+        editor={editor} frame={frame} font={font} size={size} setFont={setFont} setSize={setSize} paper={paper} setPaper={setPaper}
+        inserts={inserts} tools={tools} paste={paste} showKeys={() => setPanel('keys')}
+        status={
+          <div className={`status ${saveState}`} role="status">
+            {saveState === 'saved' ? kept : saveState === 'saving' ? 'Saving…' : 'Not saved! Copy your latest text somewhere safe. Trying again…'}
+            <span className="count"> · {plural(pages, 'page')}</span>
+            {copyNote && <button onMouseDown={(e) => e.preventDefault()} onClick={() => (copy.status === 'ask' ? void allowCopy().catch((e) => app.say(e.message)) : app.openSettings())}>{copyNote}. {copy.status === 'ask' ? 'Continue' : 'Details'}</button>}
+          </div>
+        }
+      />
       <input ref={pictures} type="file" accept="image/*" multiple hidden aria-label="Picture file" onChange={(e) => {
         const files = [...(e.target.files ?? [])]
         e.target.value = ''
@@ -706,92 +719,6 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
 
 /** Which entry of the Insert and Tools menus each Ctrl key opens. */
 const CTRL: Record<string, string> = { KeyP: 'PDF', KeyH: 'Find', KeyK: 'Link' }
-
-const SIDES: Record<Side, [name: string, keys: string, icon: string]> = {
-  left: ['Left', 'Ctrl+Shift+L', 'M2.5 4h11M2.5 8h7M2.5 12h9'],
-  center: ['Center', 'Ctrl+Shift+E', 'M2.5 4h11M4.5 8h7M3.5 12h9'],
-  right: ['Right', 'Ctrl+Shift+R', 'M2.5 4h11M6.5 8h7M4.5 12h9'],
-}
-
-function Toolbar({ editor, font, size, setFont, setSize, paper, setPaper, inserts, tools, showKeys, children }: {
-  editor: Editor; font: FontId; size: SizeId
-  setFont: (f: FontId) => void; setSize: (s: SizeId) => void
-  paper: PaperId; setPaper: (p: PaperId) => void; inserts: MenuItem[]; tools: MenuItem[]; showKeys: () => void; children: ReactNode
-}) {
-  const app = useApp()
-  const on = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      h1: e.isActive('heading', { level: 1 }), h2: e.isActive('heading', { level: 2 }), h3: e.isActive('heading', { level: 3 }),
-      bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), highlight: e.isActive('highlight'),
-      bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), table: e.isActive('table'),
-      side: sideOf(e),
-      undo: e.can().undo(), redo: e.can().redo(),
-    }),
-  })
-  const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItem[] } | null>(null)
-  const run = () => editor.chain().focus()
-  const sideItems = (Object.keys(SIDES) as Side[]).map((s): MenuItem => ({ label: SIDES[s][0], keys: SIDES[s][1], on: on.side === s, run: () => setSide(editor, s) }))
-  const tableItems: MenuItem[] = [
-    { label: 'Add row below', keys: 'Tab in last cell', run: () => run().addRowAfter().run() },
-    { label: 'Add column to the right', run: () => run().addColumnAfter().run() },
-    { label: 'Delete this row', run: () => run().deleteRow().run() },
-    { label: 'Delete this column', run: () => run().deleteColumn().run() },
-    { label: 'Delete table', danger: true, run: () => run().deleteTable().run() },
-  ]
-  const M = (label: string, items: MenuItem[]) => (
-    <button aria-haspopup="menu" onMouseDown={(e) => e.preventDefault()} onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect(), items })}>{label} <Icon d="M4 6.5 8 10.5l4-4" size={11} /></button>
-  )
-  const B = (label: string, title: string, active: boolean, action: () => void, disabled = false) => (
-    <button title={title} aria-label={title} aria-pressed={active} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={action}>{label}</button>
-  )
-  return (
-    <nav className="toolbar" aria-label="Writing tools">
-      {children}
-      <i />
-      {B('↶', 'Undo (Ctrl+Z)', false, () => run().undo().run(), !on.undo)}
-      {B('↷', 'Redo (Ctrl+Y)', false, () => run().redo().run(), !on.redo)}
-      <i />
-      {B('H1', 'Big heading (Ctrl+Alt+1)', on.h1, () => run().toggleHeading({ level: 1 }).run())}
-      {B('H2', 'Heading (Ctrl+Alt+2)', on.h2, () => run().toggleHeading({ level: 2 }).run())}
-      {B('H3', 'Small heading (Ctrl+Alt+3)', on.h3, () => run().toggleHeading({ level: 3 }).run())}
-      <i />
-      {B('B', 'Bold (Ctrl+B)', on.bold, () => run().toggleBold().run())}
-      {B('I', 'Italic (Ctrl+I)', on.italic, () => run().toggleItalic().run())}
-      {B('U', 'Underline (Ctrl+U)', on.underline, () => run().toggleUnderline().run())}
-      {B('Mark', 'Highlighter (Ctrl+Shift+H)', on.highlight, () => run().toggleHighlight().run())}
-      <i />
-      <button
-        aria-haspopup="menu" title="Align the text" aria-label={`Align: ${SIDES[on.side ?? 'left'][0]}`} disabled={!on.side}
-        onMouseDown={(e) => e.preventDefault()} onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect(), items: sideItems })}
-      ><Icon d={SIDES[on.side ?? 'left'][2]} size={16} /><Icon d="M4 6.5 8 10.5l4-4" size={11} /></button>
-      {B('•', 'Bullets (Ctrl+Shift+8)', on.bullet, () => run().toggleBulletList().run())}
-      {B('1.', 'Numbered list (Ctrl+Shift+7)', on.ordered, () => run().toggleOrderedList().run())}
-      {B('☑', 'Checkboxes (Ctrl+Shift+9)', on.task, () => run().toggleTaskList().run())}
-      <i />
-      <select aria-label="Font" value={font} onChange={(e) => setFont(e.target.value as FontId)}>
-        {Object.entries(FONTS).map(([id, f]) => <option key={id} value={id}>{f.label}</option>)}
-      </select>
-      <select aria-label="Text size" value={size} onChange={(e) => setSize(e.target.value as SizeId)}>
-        {Object.keys(SIZES).map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
-      </select>
-      <select aria-label="Paper" value={paper} onChange={(e) => setPaper(e.target.value as PaperId)}>
-        {Object.entries(PAPERS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-      </select>
-      <i />
-      {M('Insert', inserts)}
-      {on.table ? M('Table', tableItems) : B('Table', 'New table (Alt+B)', false, () => insertTable(editor))}
-      {B('+ Note', 'New sticky note (Alt+N)', false, inserts[0].run)}
-      {B('Pen', 'Pen (Alt+P)', !!tools[0].on, tools[0].run)}
-      {M('Tools', tools.slice(1))}
-      <i />
-      <button onClick={app.openSearch} title="Search all notebooks (Ctrl+Shift+F)">Search</button>
-      <button onClick={app.openSettings}>Settings</button>
-      <button className="info" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" onClick={showKeys}><Icon d="M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM8 7.5v3.7M8 4.8v.01" size={17} /></button>
-      {menu && <Menu at={menu.at} items={menu.items} onClose={() => setMenu(null)} />}
-    </nav>
-  )
-}
 
 /** The top note at this spot. Not `:hover`, because a lifted note lets the mouse through to the text. */
 const noteUnder = (at: { x: number; y: number }) =>

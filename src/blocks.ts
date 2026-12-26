@@ -249,7 +249,7 @@ export const Formula = Node.create({
       resized(dom)
       scrollTo(scrollX, y)
       const box = dom.getBoundingClientRect()
-      if (box.top < 60 || box.bottom > innerHeight - 20) scrollBy({ top: box.top - innerHeight / 2 })
+      if (box.top < 100 || box.bottom > innerHeight - 20) scrollBy({ top: box.top - innerHeight / 2 })
     }
     function done() {
       if (!field) return

@@ -61,7 +61,7 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function SettingsPanel({ onClose }: { onClose: () => void }) {
+export function SettingsPanel({ choose, onClose }: { choose: boolean; onClose: () => void }) {
   const app = useApp()
   const copy = useCopy()
   const file = useRef<HTMLInputElement>(null)
@@ -69,6 +69,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [undo, setUndo] = useState<Backup | null>(null)
   const [chosen, setChosen] = useState<{ notes: Backup; lost: number } | null>(null)
   useEffect(() => void getKey('beforeRestore').then((b: Backup | undefined) => setUndo(b && b.notebooks.length ? b : null)), [app.lib])
+  useEffect(() => { if (choose) file.current!.click() }, [])
   const attempt = (job: () => Promise<unknown>) => () => {
     setProblem('')
     job().catch((e) => { console.error(e); setProblem((e as Error).message) })

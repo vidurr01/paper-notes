@@ -94,7 +94,7 @@ function Desk({ initial }: { initial: Loaded }) {
   const [settings, setSettingsState] = useState(initial.settings)
   const [route, setRoute] = useState<{ notebook?: string; section?: string }>(readRoute)
   const [jump, setJump] = useState<(Jump & { key: number }) | null>(null)
-  const [panel, setPanel] = useState<'search' | 'settings' | 'bin' | null>(null)
+  const [panel, setPanel] = useState<'search' | 'settings' | 'file' | 'bin' | null>(null)
   const [question, setQuestion] = useState<(Ask & { answer: (yes: boolean) => void }) | null>(null)
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void }; key: number; stay?: boolean } | null>(null)
   const latest = useRef(settings)
@@ -159,6 +159,7 @@ function Desk({ initial }: { initial: Loaded }) {
         setPanel('search')
       },
       openSettings: () => setPanel('settings'),
+      openBackup: () => setPanel('file'),
       openBin: () => setPanel('bin'),
       reload: async () => {
         const d = await openLibrary()
@@ -240,7 +241,7 @@ function Desk({ initial }: { initial: Loaded }) {
     <AppContext.Provider value={api}>
       {book ? <Notebook book={book} section={section} jump={jump} /> : <Shelf />}
       {panel === 'search' && <SearchPanel onClose={() => setPanel(null)} />}
-      {panel === 'settings' && <SettingsPanel onClose={() => setPanel(null)} />}
+      {(panel === 'settings' || panel === 'file') && <SettingsPanel choose={panel === 'file'} onClose={() => setPanel(null)} />}
       {panel === 'bin' && <BinPanel onClose={() => setPanel(null)} />}
       <CopyQuestion />
       {question && (

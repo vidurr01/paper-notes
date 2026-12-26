@@ -18,6 +18,8 @@ export type App = {
   jumpTo: (notebook: string, jump: Jump) => void
   openSearch: () => void
   openSettings: () => void
+  /** Settings, with the window to choose a backup file already open */
+  openBackup: () => void
   openBin: () => void
   /** Reads everything again after a restore. */
   reload: () => Promise<void>

@@ -35,6 +35,7 @@ export type CopyState = {
   kind?: Place['kind']
   name?: string
   savedAt?: number
+  waiting?: boolean // the newest changes are not there yet
   found?: Backup // what conflicting notes hold
   message?: string
 }
@@ -63,6 +64,7 @@ let dirty = false
 function schedule(wait = place?.wait ?? 0) {
   if (!place || state.status === 'ask' || state.status === 'conflict' || state.status === 'none') return
   dirty = true
+  if (!state.waiting) set({ ...state, waiting: true })
   timer ||= window.setTimeout(() => void saveCopy(), wait)
 }
 
@@ -99,7 +101,7 @@ async function run() {
     // Remember both the old and new stamp first, in case the app closes in the middle.
     await setKey(stampKey(p), [there, data.stamp].filter((s) => s !== undefined))
     await p.write(JSON.stringify(data), data.stamp)
-    report({ status: 'ok', savedAt: data.savedAt })
+    report({ status: 'ok', savedAt: data.savedAt, waiting: dirty })
   } catch (e) {
     dirty = true
     if (e instanceof NeedsUser || (e as DOMException)?.name === 'NotAllowedError') return report({ status: 'ask', savedAt: state.savedAt })

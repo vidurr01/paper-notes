@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { byOrder, moved, useApp } from './app-context'
 import type { Heading } from './Notebook'
-import { newId, putItems, type Notebook, type Section } from './storage'
+import type { Notebook, Section } from './storage'
 import { DOTS, Icon, Menu } from './ui'
 
 /** The index card beside the page: every lecture in this notebook. */
-export function Contents({ book, open, outline, narrow }: { book: Notebook; open?: string; outline: Heading[]; narrow: () => void }) {
+export function Contents({ book, open, outline, narrow, naming, setNaming, add }: {
+  book: Notebook; open?: string; outline: Heading[]; narrow: () => void
+  naming: string | null; setNaming: (id: string | null) => void; add: () => void
+}) {
   const app = useApp()
-  const [naming, setNaming] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ s: Section; at: DOMRect } | null>(null)
   const [drag, setDrag] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
@@ -15,14 +17,6 @@ export function Contents({ book, open, outline, narrow }: { book: Notebook; open
   const at = (id: string) => list.findIndex((s) => s.id === id)
   const move = (from: number, to: number) => from !== to && to >= 0 && to < list.length && app.put({ sections: moved(list, from, to) })
 
-  async function add() {
-    const now = Date.now()
-    const s: Section = { id: newId(), notebook: book.id, title: `Lecture ${list.length + 1}`, order: list.length, created: now }
-    await putItems({ contents: [{ ...app.settings.style, id: s.id, text: null, notes: [], updated: now }] })
-    app.put({ sections: [s] })
-    app.go(book.id, s.id)
-    setNaming(s.id)
-  }
   async function remove(s: Section) {
     if (!(await app.ask({ title: `Delete "${s.title}"?`, body: 'All its pages and sticky notes go to the bin. You can bring them back from there.', yes: 'Delete lecture', danger: true }))) return
     const i = at(s.id)
@@ -71,7 +65,7 @@ export function Contents({ book, open, outline, narrow }: { book: Notebook; open
           </li>
         ))}
       </ol>
-      <button className="add" onClick={() => void add()}><Icon d="M8 3v10M3 8h10" /> New lecture</button>
+      <button className="add" onClick={add}><Icon d="M8 3v10M3 8h10" /> New lecture</button>
       {menu && (
         <Menu at={menu.at} onClose={() => setMenu(null)} items={[
           { label: 'Rename', run: () => setNaming(menu.s.id) },
