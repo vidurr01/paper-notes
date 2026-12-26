@@ -1,13 +1,14 @@
 import { writeFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { library } from './fixtures'
+import { replaceIn, spotsIn, tidy } from '../src/latex'
 import { checkLines, editor, open, ready, restore, saved, SHOTS } from './helpers'
 
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
 /** Opens a lecture holding just these paragraphs. */
-async function write(p: Page, content: unknown[]) {
+async function write(p: Page, content: unknown[], notes: unknown[] = []) {
   const data = library(false)
-  data.contents[0] = { ...data.contents[0], text: { type: 'doc', content } as any, notes: [] }
+  data.contents[0] = { ...data.contents[0], text: { type: 'doc', content } as any, notes: notes as any }
   await p.goto('/')
   await restore(p, data)
   await button(p, 'Open Circuits').click()
@@ -244,4 +245,93 @@ test('links and raised letters in a PDF', async ({ page }) => {
   const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true })
   writeFileSync(`${SHOTS}/links.pdf`, pdf)
   expect(pdf.toString('latin1')).toContain('https://example.com/')
+})
+
+test('replacing inside a formula only touches what can be read, and never breaks it', () => {
+  const swap = (latex: string, words: string, other: string, exact = true) => { const t = tidy(latex); return replaceIn(t, spotsIn(t, words, exact), other) }
+  for (const [latex, words, other, result] of [
+    ['x^2+2x', '2', '10', 'x^{10}+10x'],
+    ['\\frac12', '1', '10', '\\frac{10}{2}'],
+    ['\\frac{a}{b}+a', 'a', 'y', '\\frac{y}{b}+y'], // not the a in \frac
+    ['\\frac{f}{c}', 'f', 'g', '\\frac{g}{c}'],
+    ['\\alpha x', 'x', 'y', '\\alpha y'],
+    ['\\pi2', '2', 'r', '\\pi r'],
+    ['\\alpha+a', 'alpha', 'beta', '\\beta+a'],
+    ['2x', '2', '\\pi', '\\pi x'],
+    ['x^2', 'x', 'y^3', '{y^{3}}^{2}'],
+    ['x^2', 'x^2', 'z', 'z'],
+    ['x^2+1', '2', '', 'x+1'],
+    ['\\text{open circuit}', 'open', 'closed', '\\text{closed circuit}'],
+    ['\\begin{bmatrix}a&b\\\\c&d\\end{bmatrix}', 'b', 'q', '\\begin{bmatrix}a&q\\\\c&d\\end{bmatrix}'],
+    ['a+b', 'a + b', 'c', 'c'],
+    ['x\\%', 'x', '5%', '5\\%\\%'],
+    ['\\sqrt3', '3', '12', '\\sqrt{12}'],
+    ['\\sqrt[3]{x}', 'x', 'y', '\\sqrt[3]{y}'],
+    ['\\alpha', '\\al', 'z', '\\alpha'],
+  ]) expect(swap(latex, words, other), `${latex}: ${words} to ${other}`).toBe(result)
+  expect(swap('x+1', 'x', '\\frac{1')).toBeNull()
+  expect(swap('x+1', 'x', 'y\\')).toBeNull()
+  expect(tidy(tidy('x_1^2+\\frac{a}2'))).toBe(tidy('x_1^2+\\frac{a}2'))
+})
+
+test('find and replace also covers formulas and sticky notes', async ({ page }) => {
+  const formula = (id: string, latex: string) => ({ type: 'formula', attrs: { id, latex, lines: 2 } })
+  const note = (id: string, y: number, text: string) => ({ id, page: 0, x: 480, y, w: 190, h: 170, tilt: 0, color: 0, z: 1, text, fix: 'none' })
+  await write(page, [line('V is the voltage'), formula('f1', 'V=IR+\\frac{V}{2}'), line('End')], [note('n2', 600, 'Last V'), note('n1', 380, 'V is measured in volts.\nV again')])
+  const status = page.locator('.find-bar [role=status]')
+  const area = (id: string) => page.locator(`[data-note="${id}"] textarea`)
+  const maths = editor(page).locator('.formula')
+  await expect(maths.locator('.ML__latex')).toBeVisible()
+  await page.keyboard.press('Control+h')
+  await page.getByLabel('Match capital letters').check()
+  const box = page.getByLabel('Find', { exact: true })
+  await box.fill('V')
+  await expect(status).toHaveText('1 of 6')
+  await box.press('Enter')
+  await expect(maths).toHaveClass(/hit now/)
+  await box.press('Enter'); await box.press('Enter')
+  await expect(status).toHaveText('4 of 6') // the upper note comes first
+  await expect(page.locator('[data-note="n1"]')).toHaveClass(/found-now/)
+  await expect(page.locator('[data-note="n1"] .hit.now')).toHaveCSS('background-color', 'rgb(240, 138, 60)')
+  await page.screenshot({ path: `${SHOTS}/find-everywhere.png` })
+  // One on a note, with undo
+  await page.getByLabel('Replace with').fill('Voltage V')
+  await page.getByLabel('Replace with').press('Enter')
+  await expect(area('n1')).toHaveValue('Voltage V is measured in volts.\nV again')
+  await expect(status).toHaveText('6 of 7') // goes on after the new words, which hold two more
+  await page.locator('.toast').getByText('Undo').click()
+  await expect(area('n1')).toHaveValue('V is measured in volts.\nV again')
+  // Everything at once
+  await page.getByLabel('Replace with').fill('U')
+  await button(page, 'Replace all').click()
+  await expect(page.locator('.toast')).toContainText('Replaced 6 matches')
+  await expect(editor(page).locator('p').first()).toHaveText('U is the voltage')
+  await expect(maths).toContainText('U=IR')
+  await expect(area('n1')).toHaveValue('U is measured in volts.\nU again')
+  await expect(area('n2')).toHaveValue('Last U')
+  await page.screenshot({ path: `${SHOTS}/replaced-everywhere.png` })
+  await page.locator('.toast').getByText('Undo').click()
+  await expect(editor(page).locator('p').first()).toHaveText('V is the voltage')
+  await expect(maths).toContainText('V=IR')
+  await expect(area('n2')).toHaveValue('Last V')
+  await expect(status).toContainText('of 6')
+  // Words that would break the formula leave it alone and say so. The rest is replaced.
+  await page.getByLabel('Replace with').fill('{')
+  await button(page, 'Replace all').click()
+  await expect(page.locator('.toast')).toContainText('Replaced 4 matches. 2 were left alone')
+  await expect(maths).toContainText('V=IR')
+  // A taller formula gets more lines, and everything is saved
+  await box.fill('I')
+  await page.getByLabel('Replace with').fill('\\frac{\\frac{a}{b}}{\\frac{c}{d}}')
+  const tall = (await maths.boundingBox())!.height
+  await button(page, 'Replace all').click()
+  await expect.poll(async () => (await maths.boundingBox())!.height).toBeGreaterThan(tall)
+  expect((await maths.boundingBox())!.height % 30).toBe(0)
+  await page.keyboard.press('Escape')
+  await saved(page)
+  await page.reload()
+  await ready(page)
+  await expect(area('n2')).toHaveValue('Last {')
+  await expect(maths).toHaveAttribute('data-id', 'f1')
+  await expect(page.locator('.hit')).toHaveCount(0)
 })

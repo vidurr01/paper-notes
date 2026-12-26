@@ -113,8 +113,14 @@ html[data-look="linen"] .page::after {
 .flow sup { top: -.5em; }
 .flow sub { top: .25em; }
 .flow a { color: color-mix(in srgb, #1f5fae 72%, var(--ink)); text-underline-offset: 3px; }
-.flow .hit { background: color-mix(in srgb, var(--marker) 55%, transparent); border-radius: 2px; }
-.flow .hit.now { background: #f08a3c; color: #2a1608; }
+.flow span.hit, .note .hit { background: color-mix(in srgb, var(--marker) 55%, transparent); border-radius: 2px; }
+.flow span.hit.now, .note .hit.now { background: #f08a3c; color: #2a1608; }
+.formula.hit::before { outline: 2px solid var(--marker); }
+.formula.hit.now::before { outline: 3px solid #f08a3c; }
+.note .behind { inset: 27px auto 14px 14px; color: transparent; }
+.note .behind .hit { color: transparent; background: #fff8; border-radius: 2px; }
+.note .behind .hit.now { background: #f08a3c; }
+.note.found-now { z-index: 9998 !important; }
 /* A marker stroke: uneven ends, denser where the pen starts and stops */
 .flow mark { margin: 0 -.12em; padding: 0 .12em; border-radius: .5em .25em .6em .3em; color: inherit; background: linear-gradient(96deg, transparent .5%, color-mix(in srgb, var(--marker) 85%, transparent) 2%, color-mix(in srgb, var(--marker) 58%, transparent) 12%, color-mix(in srgb, var(--marker) 66%, transparent) 90%, color-mix(in srgb, var(--marker) 90%, transparent) 98%, transparent) 0 40% / 100% 82% no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .flow ul, .flow ol { padding-left: 30px; }

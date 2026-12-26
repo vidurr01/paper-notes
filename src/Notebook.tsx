@@ -11,6 +11,7 @@ import { canOpen, extensions } from './extensions'
 import { allowCopy, useCopy } from './copy'
 import { findFormula, formulaLabel, readOthers, renumber } from './formulas'
 import { FindBar } from './FindBar'
+import { foundOnNotes, type NoteText } from './find'
 import { openLink } from './format'
 import { FormulaPicker } from './FormulaPicker'
 import { addImage } from './images'
@@ -642,6 +643,10 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
   // Keep a page alive while a sticky note or drawing is on it, even if the text gets shorter.
   const pages = Math.max(textPages, notes.reduce((m, n) => Math.max(m, n.page + 1), 1), ink.reduce((m, s) => Math.max(m, s.page + 1), 1))
 
+  const hits = useEditorState({ editor, selector: ({ editor: e }) => foundOnNotes(e) })
+  const notesInOrder = finding ? [...notes].sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x) : notes
+  const writeNotes = (texts: NoteText[]) => setNotes((all) => all.map((n) => ({ ...n, text: texts.find((t) => t.id === n.id)?.text ?? n.text })))
+
   const bookNow = app.lib.notebooks.find((n) => n.id === book)!
   const where = copy.kind === 'drive' ? 'Google Drive' : 'Folder'
   const copyNote = copy.status === 'ask' ? `${where} copy is paused` : copy.status === 'error' ? `${where} copy isn't working` : ''
@@ -664,7 +669,7 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
       {picking && <FormulaPicker onClose={() => setPicking(false)} onPick={(to) => { setPicking(false); setTimeout(() => editor.chain().focus().insertContent([{ type: 'formulaRef', attrs: { to } }, { type: 'text', text: ' ' }]).run(), 30) }} />}
       {panel === 'keys' && <Shortcuts inserts={inserts} tools={tools} onClose={() => setPanel(null)} />}
       {panel === 'link' && <LinkPanel editor={editor} onClose={() => setPanel(null)} />}
-      {finding > 0 && <FindBar editor={editor} call={finding} say={app.say} onClose={() => setFinding(0)} />}
+      {finding > 0 && <FindBar editor={editor} notes={notesInOrder} setNotes={writeNotes} call={finding} say={app.say} onClose={() => setFinding(0)} />}
       {panel === 'formulas' && <FormulaSheet book={bookNow} onClose={() => setPanel(null)} />}
       {panel === 'pdf' && <PdfPanel book={bookNow} open={initial.id} pages={pages} page={clamp(Math.floor((innerHeight / 2 - layer.current!.getBoundingClientRect().top) / STRIDE) + 1, 1, pages)} onClose={() => setPanel(null)} />}
       <RightClick editor={editor} covering={covering} onPaste={paste} say={app.say} actions={{ answer: tools.find((t) => t.code === 'KeyW')!, hide: tools.find((t) => t.code === 'KeyH')!, link: inserts.find((i) => i.code === 'Link')! }} />
@@ -688,7 +693,7 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
         <div className="note-layer" ref={layer}>
           {notes.map((n) => (
             <StickyNote
-              key={n.id} note={n} autoFocus={n.id === fresh} flash={n.id === flash}
+              key={n.id} note={n} autoFocus={n.id === fresh} flash={n.id === flash} hits={hits[n.id]}
               onChange={change} onRaise={raise} onDelete={remove} onDuplicate={duplicate} onBack={back} onAttach={attach} overlaps={overlaps} onMoved={noteMoved}
             />
           ))}

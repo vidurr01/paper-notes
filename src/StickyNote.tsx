@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import type { NoteHit } from './find'
 import { PAGE_H, PAGE_W, STRIDE } from './paper'
 import { peel, pullFor, SIDES, type Point, type Side } from './peel'
 import type { Note } from './storage'
@@ -18,13 +19,15 @@ type Props = {
   /** After it was moved by hand */
   onMoved: (id: string) => void
   flash: boolean
+  /** What find and replace found on it */
+  hits?: NoteHit[]
 }
 export const COLOR_COUNT = 4
 const NEXT_FIX = { none: 'tape', tape: 'pin', pin: 'none' } as const
 const FIX_LABEL = { none: 'Add tape', tape: 'Swap tape for a pin', pin: 'Remove the pin' }
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max)
 
-export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDuplicate, onBack, onAttach, overlaps, onMoved, flash }: Props) {
+export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDuplicate, onBack, onAttach, overlaps, onMoved, flash, hits }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const [editing, setEditing] = useState(autoFocus)
@@ -288,7 +291,7 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
   return (
     <div
       ref={root}
-      className={`note color-${note.color}${lifted ? ' lifted' : ''}${editing ? ' editing' : ''}${bent ? ' peeled' : ''}${flash ? ' flash' : ''}${turning ? ' turning' : ''}`}
+      className={`note color-${note.color}${lifted ? ' lifted' : ''}${editing ? ' editing' : ''}${bent ? ' peeled' : ''}${flash ? ' flash' : ''}${hits?.some((h) => h.now) ? ' found-now' : ''}${turning ? ' turning' : ''}`}
       data-note={note.id}
       style={{ left: note.x, top: note.page * STRIDE + note.y, width: note.w, height: note.h, zIndex: note.z, rotate: `${note.tilt}deg` }}
     >
@@ -296,6 +299,7 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
       <div className="note-body">
         <div className="note-sheet" style={clip}>
           <div className="note-paper" />
+          {hits && <Hits text={note.text} hits={hits} area={area} />}
           <textarea
             ref={area}
             value={note.text}
@@ -359,6 +363,27 @@ export function StickyNote({ note, autoFocus, onChange, onRaise, onDelete, onDup
       {menu && (
         <Menu at={menu} onClose={() => setMenu(null)} items={actions.filter((a) => !a.layer || overlaps(note.id))} />
       )}
+    </div>
+  )
+}
+
+/** Marks behind the note's own text, which can't hold any itself. They follow it when it scrolls. */
+function Hits({ text, hits, area }: { text: string; hits: NoteHit[]; area: RefObject<HTMLTextAreaElement | null> }) {
+  const back = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const page = back.current!
+    const field = area.current!
+    const now = page.querySelector<HTMLElement>('.now')
+    if (now && (now.offsetTop < field.scrollTop || now.offsetTop + 23 > field.scrollTop + field.clientHeight)) field.scrollTop = now.offsetTop - field.clientHeight / 2
+    const follow = () => void (page.scrollTop = field.scrollTop)
+    follow()
+    field.addEventListener('scroll', follow)
+    return () => field.removeEventListener('scroll', follow)
+  })
+  return (
+    <div className="note-words behind" ref={back} aria-hidden style={{ width: area.current?.clientWidth }}>
+      {hits.map((h, i) => <Fragment key={i}>{text.slice(hits[i - 1]?.end ?? 0, h.start)}<span className={h.now ? 'hit now' : 'hit'}>{text.slice(h.start, h.end)}</span></Fragment>)}
+      {text.slice(hits.at(-1)!.end)}{'\n'}
     </div>
   )
 }

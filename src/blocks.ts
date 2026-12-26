@@ -259,12 +259,14 @@ export const Formula = Node.create({
       strip = undefined
       dom.classList.remove('writing')
       if (latex !== now.attrs.latex) save({ latex })
-      void draw().then(() => {
-        if (field || !dom.isConnected) return
-        const tall = now.attrs.latex ? lines((math.firstElementChild?.getBoundingClientRect().height ?? 0) + 18, 2) : 2
-        if (tall !== now.attrs.lines) save({ lines: tall }, false)
-        resized(dom)
-      })
+      void draw().then(refit)
+    }
+    /** The number of lines the finished formula needs. */
+    function refit() {
+      if (field || !dom.isConnected) return
+      const tall = now.attrs.latex ? lines((math.firstElementChild?.getBoundingClientRect().height ?? 0) + 18, 2) : 2
+      if (tall !== now.attrs.lines) save({ lines: tall }, false)
+      resized(dom)
     }
     dom.addEventListener('write', () => void write())
     math.addEventListener('click', () => void write())
@@ -281,10 +283,12 @@ export const Formula = Node.create({
       update(next) {
         if (next.type !== now.type) return false
         const same = next.attrs.latex === now.attrs.latex && next.attrs.id === now.attrs.id && next.attrs.lines === now.attrs.lines
+        const changed = next.attrs.latex !== now.attrs.latex
         now = next
         // Undo changes the text from outside while the box is open.
         if (field && field.value !== next.attrs.latex) field.value = next.attrs.latex
-        if (!same) void draw()
+        // Changed by find and replace or undo: it may have become taller or shorter.
+        if (!same) void draw().then(() => { if (changed) refit() })
         return true
       },
       selectNode: () => dom.classList.add('chosen'),
