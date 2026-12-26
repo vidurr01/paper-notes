@@ -101,7 +101,7 @@ test('windows open with the cursor where you type', async ({ page }) => {
   await page.keyboard.type(' 2')
   await expect(page.getByLabel('Name')).toHaveValue('Maths 2')
   await page.keyboard.press('Escape')
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+Shift+f')
   await expect(page.getByLabel('Search for')).toBeFocused()
   await page.keyboard.press('Escape')
   await bookMenu(page, 'Maths', 'Delete')
@@ -299,7 +299,7 @@ test('folder copy: a file changed elsewhere is never overwritten silently', asyn
 
 test('search finds text and sticky notes everywhere and jumps to them', async ({ page }) => {
   await open(page, 'long')
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+Shift+f')
   const box = page.getByLabel('Search for')
   await box.fill('gibbs')
   await expect(page.locator('.hits li')).toHaveCount(1)
@@ -314,12 +314,12 @@ test('search finds text and sticky notes everywhere and jumps to them', async ({
   const y = await page.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().top)
   expect(y).toBeGreaterThan(80)
   expect(y).toBeLessThan(700)
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+Shift+f')
   await box.fill('gibbs')
   await page.locator('.hits button').click()
   await expect(page.locator('.note.flash')).toBeInViewport()
   await expect(page).toHaveTitle('Fourier series, Signals and Systems')
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+Shift+f')
   await box.fill('zebra')
   await expect(page.getByText('Nothing found')).toBeVisible()
 })
@@ -328,7 +328,7 @@ test('search: Enter pressed before the notes have been read still opens the resu
   await open(page, 'long')
   // All in one go, so the browser has no chance to answer with the notes in between.
   const early = await page.evaluate(async () => {
-    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', ctrlKey: true }))
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', ctrlKey: true, shiftKey: true }))
     let box: HTMLInputElement | null = null
     for (let i = 0; i < 1000 && !box; i++) { await Promise.resolve(); box = document.querySelector('.search-box') }
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'topic 21')

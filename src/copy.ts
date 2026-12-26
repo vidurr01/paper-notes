@@ -118,12 +118,22 @@ async function conflict(p: Place): Promise<CopyState> {
   }
 }
 
+/** For Ctrl+S: copies everything now instead of a few seconds from now, and tells how it went. */
+export async function saveCopyNow(): Promise<CopyState> {
+  if (!place || state.status === 'ask' || state.status === 'conflict') return state
+  await running // one that is on its way may have missed the last words
+  await saveCopy()
+  return state
+}
+
 /** Start at app launch with the place used last time, if any. */
 export async function startCopy(last: Place | undefined, ready: boolean) {
   onSaved(() => schedule())
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && dirty && state.status === 'ok') void saveCopy()
   })
+  // No need to wait for the next try when the internet comes back.
+  addEventListener('online', () => { if (state.status === 'error') void saveCopy() })
   if (!last) return
   place = last
   set({ ...about(last), status: ready ? 'ok' : 'ask' })

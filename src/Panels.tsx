@@ -127,6 +127,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         {undo && <button onClick={attempt(() => restore(undo, 'Undo the last restore?'))}>Undo last restore</button>}
       </section>
       {problem && <p className="problem" role="alert">{problem}</p>}
+      <p className="hint"><a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
     </Modal>
   )
 }

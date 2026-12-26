@@ -2,14 +2,16 @@ import { Modal, type MenuItem } from './ui'
 
 type Keys = [what: string, keys: string]
 const TEXT: Keys[] = [
-  ['Bold', 'Ctrl+B'], ['Italic', 'Ctrl+I'], ['Underline', 'Ctrl+U'], ['Strike through', 'Ctrl+Shift+S'], ['Highlight', 'Ctrl+Shift+H'],
+  ['Bold', 'Ctrl+B'], ['Italic', 'Ctrl+I'], ['Underline', 'Ctrl+U'], ['Strike through', 'Alt+Shift+5'], ['Highlight', 'Ctrl+Shift+H'],
+  ['Raised letters, like x²', 'Ctrl+.'], ['Lowered letters, like H₂O', 'Ctrl+,'], ['Clear formatting', 'Ctrl+\\'],
   ['Big, medium, small heading', 'Ctrl+Alt+1, 2, 3'], ['Back to normal text', 'Ctrl+Alt+0'],
   ['Align left, center, right', 'Ctrl+Shift+L, E, R'],
   ['Numbered list', 'Ctrl+Shift+7'], ['Bullets', 'Ctrl+Shift+8'], ['Checkboxes', 'Ctrl+Shift+9'], ['Tick a checkbox', 'Ctrl+Enter'],
 ]
 const EDIT: Keys[] = [
   ['Undo', 'Ctrl+Z'], ['Redo', 'Ctrl+Y'], ['Cut, copy, paste', 'Ctrl+X, C, V'], ['Paste without formatting', 'Ctrl+Shift+V'],
-  ['Search all notebooks', 'Ctrl+K'], ['Remove an empty box, or leave a full one', 'Esc'], ['Show these shortcuts', 'Ctrl+/'],
+  ['Save now (it also saves by itself)', 'Ctrl+S'], ['Open a link', 'Ctrl+click'],
+  ['Search all notebooks', 'Ctrl+Shift+F'], ['Remove an empty box, or leave a full one', 'Esc'], ['Show these shortcuts', 'Ctrl+/'],
 ]
 const TYPED: Keys[] = [['Heading', '# and a space'], ['Bullets', '- and a space'], ['Numbered list', '1. and a space'], ['Checkbox', '[ ] and a space']]
 // The names in a note's own menu change with the note, so they are written out here. A test checks that none is missing.

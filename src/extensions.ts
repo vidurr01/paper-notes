@@ -7,9 +7,11 @@ import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Align } from './align'
 import { Answer } from './answers'
 import { blocks } from './blocks'
+import { Finder } from './find'
+import { formats } from './format'
 
 export const extensions = [
-  StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, blockquote: false, horizontalRule: false, hardBreak: false }),
+  StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, blockquote: false, horizontalRule: false, hardBreak: false, link: false }),
   // Wrapped so CSS can give the new line a little width; see .soft-break in style.css.
   HardBreak.extend({ renderHTML: () => ['span', { class: 'soft-break' }, ['br']] }),
   Extension.create({
@@ -42,6 +44,8 @@ export const extensions = [
   Highlight,
   Answer,
   Align,
+  ...formats,
+  Finder,
   TaskList,
   TaskItem.configure({ nested: true }).extend({
     addKeyboardShortcuts() {

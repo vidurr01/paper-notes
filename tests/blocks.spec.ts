@@ -221,7 +221,7 @@ test('code: splits across pages, keeps empty lines, and is searchable', async ({
   await page.keyboard.press('Enter')
   await page.keyboard.type('the_end')
   expect(await page.locator('.flow pre').innerText()).toMatch(/line 68\n?.*\nthe_end$/s)
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+Shift+f')
   await page.getByLabel('Search for').fill('line 52')
   await page.keyboard.press('Enter')
   await expect.poll(() => page.evaluate(() => getSelection()!.toString())).toBe('line 52')

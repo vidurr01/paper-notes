@@ -10,12 +10,15 @@ import { Contents } from './Contents'
 import { canOpen, extensions } from './extensions'
 import { allowCopy, useCopy } from './copy'
 import { findFormula, formulaLabel, readOthers, renumber } from './formulas'
+import { FindBar } from './FindBar'
+import { openLink } from './format'
 import { FormulaPicker } from './FormulaPicker'
 import { addImage } from './images'
 import { bounds, fromCorner, touches, type Stroke } from './ink'
 import { alignFontToRules, FONTS, LINE, layoutPages, PAGE_H, PAGE_W, PAPERS, SIZES, STRIDE, TOP, type FontId, type PaperId, type SizeId } from './paper'
 import { cleanPaste } from './paste'
 import { InkLayer, Pen } from './Pen'
+import { canLink, LinkPanel } from './LinkPanel'
 import type { Jump } from './search'
 import { allContents, getContent, keepForLater, newId, putItems, type Content, type Note, type Notebook as Book, type Section } from './storage'
 import { Shortcuts } from './Shortcuts'
@@ -92,7 +95,8 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
   const [ink, setInk] = useState(initial.ink ?? [])
   const [pen, setPen] = useState(false)
   const [covering, setCovering] = useState(false)
-  const [panel, setPanel] = useState<'formulas' | 'pdf' | 'keys' | null>(null)
+  const [panel, setPanel] = useState<'formulas' | 'pdf' | 'keys' | 'link' | null>(null)
+  const [finding, setFinding] = useState(0) // counts the calls, 0 when closed
   const [font, setFont] = useState<FontId>(initial.font)
   const [size, setSize] = useState<SizeId>(initial.size)
   const [paper, setPaper] = useState<PaperId>(initial.paper)
@@ -146,6 +150,13 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
         if (!files.length) return false
         event.preventDefault()
         void addPictures(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos)
+        return true
+      },
+      handleClick(_view, _pos, event) {
+        const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]')
+        if (!link || !(event.ctrlKey || event.metaKey)) return false
+        event.preventDefault()
+        openLink(link.href)
         return true
       },
       // The checkbox is drawn inside the first line (see style.css), so catch clicks beside it.
@@ -572,11 +583,13 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
     { code: 'KeyW', keys: 'Alt+W', label: 'Mark as an answer', run: () => { if (!toggleAnswer(editor)) app.say('First select the answer: words, a formula or a picture. Code cannot be hidden yet.') } },
     { code: 'KeyH', keys: 'Alt+H', label: 'Hide the answers', on: covering, run: () => study(!covering) },
     { code: 'KeyG', keys: 'Alt+G', label: 'Formula sheet', run: () => setPanel('formulas') },
+    { code: 'Find', keys: 'Ctrl+H', label: 'Find and replace', run: () => setFinding((n) => n + 1) },
     { code: 'PDF', keys: 'Ctrl+P', label: 'Print or save as PDF', run: () => setPanel('pdf') },
   ]
   // One list for the Insert menu and its shortcuts. `code` is the key pressed with Alt.
   const inserts: (MenuItem & { code: string })[] = [
     { code: 'KeyN', keys: 'Alt+N', label: 'Sticky note', run: add },
+    { code: 'Link', keys: 'Ctrl+K', label: 'Link', run: () => (canLink(editor) ? setPanel('link') : app.say("A link can't go here. Put the cursor in normal text first.")) },
     { code: 'KeyM', keys: 'Alt+M', label: 'Formula', run: () => insertFormula(editor) },
     { code: 'KeyR', keys: 'Alt+R', label: 'Reference to a formula', run: () => setPicking(true) },
     { code: 'KeyI', keys: 'Alt+I', label: 'Picture', run: () => pictures.current!.click() },
@@ -589,9 +602,14 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
     const mouse = { x: -1, y: -1 }
     const onMove = (e: PointerEvent) => { mouse.x = e.clientX; mouse.y = e.clientY }
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyP' && !document.querySelector('dialog[open]')) {
-        e.preventDefault() // the browser's own print would show the screen, not the pages
-        return insertsNow.current.find((i) => i.code === 'PDF')!.run()
+      const own = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && CTRL[e.code]
+      if (own) {
+        // The browser would print the screen instead of the pages, search the web, or open its history.
+        e.preventDefault()
+        // A link belongs in the text, not in a sticky note or formula being written.
+        const elsewhere = own === 'Link' && (e.target as HTMLElement).closest('input, textarea, math-field')
+        if (!e.repeat && !elsewhere && !document.querySelector('dialog[open]')) insertsNow.current.find((i) => i.code === own)!.run()
+        return
       }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'Slash' && !document.querySelector('dialog[open]')) {
         e.preventDefault()
@@ -645,9 +663,11 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
       }} />
       {picking && <FormulaPicker onClose={() => setPicking(false)} onPick={(to) => { setPicking(false); setTimeout(() => editor.chain().focus().insertContent([{ type: 'formulaRef', attrs: { to } }, { type: 'text', text: ' ' }]).run(), 30) }} />}
       {panel === 'keys' && <Shortcuts inserts={inserts} tools={tools} onClose={() => setPanel(null)} />}
+      {panel === 'link' && <LinkPanel editor={editor} onClose={() => setPanel(null)} />}
+      {finding > 0 && <FindBar editor={editor} call={finding} say={app.say} onClose={() => setFinding(0)} />}
       {panel === 'formulas' && <FormulaSheet book={bookNow} onClose={() => setPanel(null)} />}
       {panel === 'pdf' && <PdfPanel book={bookNow} open={initial.id} pages={pages} page={clamp(Math.floor((innerHeight / 2 - layer.current!.getBoundingClientRect().top) / STRIDE) + 1, 1, pages)} onClose={() => setPanel(null)} />}
-      <RightClick editor={editor} covering={covering} onPaste={paste} say={app.say} actions={{ answer: tools.find((t) => t.code === 'KeyW')!, hide: tools.find((t) => t.code === 'KeyH')! }} />
+      <RightClick editor={editor} covering={covering} onPaste={paste} say={app.say} actions={{ answer: tools.find((t) => t.code === 'KeyW')!, hide: tools.find((t) => t.code === 'KeyH')!, link: inserts.find((i) => i.code === 'Link')! }} />
       {covering && !pen && (
         <div className="float-bar" role="toolbar" aria-label="Study tools">
           <span>Click a strip to see the answer</span>
@@ -678,6 +698,9 @@ function Lecture({ book, onOutline, initial, jump, listOpen, toggleList }: {
     </>
   )
 }
+
+/** Which entry of the Insert and Tools menus each Ctrl key opens. */
+const CTRL: Record<string, string> = { KeyP: 'PDF', KeyH: 'Find', KeyK: 'Link' }
 
 const SIDES: Record<Side, [name: string, keys: string, icon: string]> = {
   left: ['Left', 'Ctrl+Shift+L', 'M2.5 4h11M2.5 8h7M2.5 12h9'],
@@ -757,7 +780,7 @@ function Toolbar({ editor, font, size, setFont, setSize, paper, setPaper, insert
       {B('Pen', 'Pen (Alt+P)', !!tools[0].on, tools[0].run)}
       {M('Tools', tools.slice(1))}
       <i />
-      <button onClick={app.openSearch} title="Search all notebooks (Ctrl+K)">Search</button>
+      <button onClick={app.openSearch} title="Search all notebooks (Ctrl+Shift+F)">Search</button>
       <button onClick={app.openSettings}>Settings</button>
       <button className="info" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" onClick={showKeys}><Icon d="M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM8 7.5v3.7M8 4.8v.01" size={17} /></button>
       {menu && <Menu at={menu.at} items={menu.items} onClose={() => setMenu(null)} />}

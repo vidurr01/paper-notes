@@ -5,7 +5,7 @@ export type Jump = { section: string; block?: number; from?: number; length?: nu
 export type Hit = Jump & { notebook: string; where: string; kind: 'title' | 'text' | 'note'; before: string; match: string; after: string }
 
 /** Lower case without accents, keeping every letter in the same place. */
-const fold = (s: string) => s.replace(/[^\x00-\x7f]/g, (c) => c.normalize('NFD').charAt(0)).toLowerCase()
+export const fold = (s: string) => s.replace(/[^\x00-\x7f]/g, (c) => c.normalize('NFD').charAt(0)).toLowerCase()
 
 /** The text of each paragraph or heading, in order. A line break counts as one character, as in the editor. */
 export function textBlocks(node: JSONContent | null, out: string[] = []): string[] {

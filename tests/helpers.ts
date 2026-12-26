@@ -14,6 +14,11 @@ export async function restore(p: Page, data: unknown) {
 }
 /** Fills an empty browser from a backup, then opens the first lecture. */
 export async function open(p: Page, kind: 'short' | 'long' | 'sample' = 'short') {
+  // The laptop's own internet may drop during a run. Only a test that sets `offlineTest` should notice.
+  await p.addInitScript(() => {
+    Object.defineProperty(navigator, 'onLine', { get: () => true })
+    addEventListener('offline', (e) => { if (!(window as any).offlineTest) e.stopImmediatePropagation() }, true)
+  })
   await p.goto('/')
   await restore(p, library(kind === 'long', kind === 'sample'))
   await p.getByRole('button', { name: 'Open Circuits' }).click()

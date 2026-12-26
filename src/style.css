@@ -108,6 +108,13 @@ html[data-look="linen"] .page::after {
 .ProseMirror > h3 { top: var(--dy-h3); }
 /* Inline styles must never make a line taller. */
 .flow :is(strong, em, u, s, mark, code, a) { line-height: 0; }
+/* Moved with position, because vertical-align would push the lines apart. */
+.flow :is(sup, sub) { position: relative; font-size: .7em; line-height: 0; vertical-align: baseline; }
+.flow sup { top: -.5em; }
+.flow sub { top: .25em; }
+.flow a { color: color-mix(in srgb, #1f5fae 72%, var(--ink)); text-underline-offset: 3px; }
+.flow .hit { background: color-mix(in srgb, var(--marker) 55%, transparent); border-radius: 2px; }
+.flow .hit.now { background: #f08a3c; color: #2a1608; }
 /* A marker stroke: uneven ends, denser where the pen starts and stops */
 .flow mark { margin: 0 -.12em; padding: 0 .12em; border-radius: .5em .25em .6em .3em; color: inherit; background: linear-gradient(96deg, transparent .5%, color-mix(in srgb, var(--marker) 85%, transparent) 2%, color-mix(in srgb, var(--marker) 58%, transparent) 12%, color-mix(in srgb, var(--marker) 66%, transparent) 90%, color-mix(in srgb, var(--marker) 90%, transparent) 98%, transparent) 0 40% / 100% 82% no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .flow ul, .flow ol { padding-left: 30px; }
@@ -138,6 +145,15 @@ html[data-look="linen"] .page::after {
 .float-bar b { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff9; }
 .float-bar b.tip { background: currentColor; box-shadow: none; }
 .float-bar span { padding: 0 8px; }
+
+.find-bar { position: fixed; right: 14px; top: 50px; z-index: 22; display: grid; gap: 6px; padding: 9px 10px; border: 1px solid var(--bar-line); border-radius: 7px; background: var(--bar); box-shadow: 0 2px 5px #0005, 0 8px 22px #0005; }
+.find-bar div { display: flex; align-items: center; gap: 3px; }
+.find-bar input:not([type="checkbox"]) { width: 190px; height: 30px; padding: 0 9px; border: 1px solid #8c6f4a; border-radius: 5px; background: #fffdf6; color: #3a2b1b; font: inherit; }
+.find-bar span { min-width: 62px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+.find-bar button { display: grid; place-items: center; min-width: 28px; height: 30px; padding: 0 8px; border: 0; border-radius: 5px; background: none; cursor: pointer; }
+.find-bar button:hover:enabled { background: color-mix(in srgb, var(--bar-on) 55%, transparent); }
+.find-bar button:disabled { opacity: .4; cursor: default; }
+.find-bar label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
 
 /* Answers: a quiet dotted line while writing, a strip of tape while studying */
 .answer { text-decoration: underline dotted 1.5px color-mix(in srgb, var(--margin) 85%, var(--ink)); text-underline-offset: 4px; }
@@ -283,6 +299,8 @@ html[data-look="linen"] { --select: #bfd3c4; }
 .modal p { margin: 0 0 12px; max-width: 60ch; }
 .modal section { padding: 16px 0 14px; border-top: 1px solid #b7a58466; }
 .modal section button, .modal-body > button { margin: 0 8px 6px 0; }
+.modal .next { display: block; margin-top: 12px; }
+.modal a { color: #74492a; }
 .modal .hint { margin: 10px 0 0; color: #6d5a43; }
 .modal .problem { margin: 8px 0 0; padding: 9px 12px; border-radius: 4px; background: #9c3423; color: #fff; }
 .modal input:not([type="radio"], [hidden]) { display: block; width: 100%; height: 38px; margin-top: 4px; padding: 0 10px; border: 1px solid #8c6f4a; border-radius: 5px; background: #fffdf6; font: 16px "Segoe UI", sans-serif; color: inherit; }

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { AppContext, byOrder, type App as Api, type Ask } from './app-context'
-import { startCopy } from './copy'
+import { allowCopy, saveCopyNow, startCopy, useCopy } from './copy'
 import { lastDrive } from './drive'
 import { lastFolder } from './folder'
+import { downloadBackup } from './backup'
 import { Notebook } from './Notebook'
 import { BinPanel, CopyQuestion, SearchPanel, SettingsPanel } from './Panels'
 import type { Jump } from './search'
@@ -68,6 +69,21 @@ function Loader() {
   return data && <Desk initial={data} />
 }
 
+/** Everything saves by itself. Ctrl+S does it at once and says where the notes are. */
+async function saveNow(say: Api['say']) {
+  dispatchEvent(new Event('paper-notes:flush'))
+  await allWritten()
+  // The status in the corner shows when the browser couldn't store something. Give it a moment to appear.
+  await new Promise((r) => setTimeout(r, 60))
+  if (document.querySelector('.status.failed')) return
+  say('Saved in this browser')
+  const copy = await saveCopyNow()
+  const where = copy.kind === 'drive' ? 'Google Drive' : 'your folder'
+  if (copy.status === 'ok') say(`Saved in this browser and in ${where}`)
+  else if (copy.status === 'ask') say(`Saved in this browser. The copy in ${where} is paused.`, { label: 'Continue', run: () => void allowCopy().catch((e) => say(e.message)) })
+  else if (copy.status === 'error') say(`Saved in this browser. ${copy.message}`)
+}
+
 const readRoute = () => {
   const [, notebook, section] = location.hash.split('/')
   return { notebook, section }
@@ -80,7 +96,7 @@ function Desk({ initial }: { initial: Loaded }) {
   const [jump, setJump] = useState<(Jump & { key: number }) | null>(null)
   const [panel, setPanel] = useState<'search' | 'settings' | 'bin' | null>(null)
   const [question, setQuestion] = useState<(Ask & { answer: (yes: boolean) => void }) | null>(null)
-  const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void }; key: number } | null>(null)
+  const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void }; key: number; stay?: boolean } | null>(null)
   const latest = useRef(settings)
 
   useLayoutEffect(() => void (document.documentElement.dataset.look = settings.look), [settings.look])
@@ -90,7 +106,7 @@ function Desk({ initial }: { initial: Loaded }) {
     return () => removeEventListener('hashchange', onHash)
   }, [])
   useEffect(() => {
-    if (!toast) return
+    if (!toast || toast.stay) return
     const t = setTimeout(() => setToast(null), 9000)
     return () => clearTimeout(t)
   }, [toast])
@@ -155,14 +171,54 @@ function Desk({ initial }: { initial: Loaded }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK') {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      if (e.shiftKey && e.code === 'KeyF') {
         e.preventDefault()
-        api.openSearch()
+        if (!document.querySelector('dialog[open]')) api.openSearch()
+      } else if (!e.shiftKey && e.code === 'KeyS') {
+        e.preventDefault() // the browser would save the web page
+        if (!e.repeat) void saveNow(api.say)
       }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [api])
+
+  // Without internet, Google Drive can't be reached. Offer a file when no folder on the laptop is getting a copy.
+  const copy = useCopy()
+  const unsafe = useRef(false)
+  unsafe.current = !(copy.kind === 'folder' && copy.status !== 'ask' && copy.status !== 'error') && lib.notebooks.some((n) => !n.deleted)
+  const drive = useRef(false)
+  drive.current = copy.kind === 'drive'
+  useEffect(() => {
+    let timer = 0
+    const off = () => {
+      clearTimeout(timer)
+      // Wait a little: short dropouts aren't worth a message.
+      timer = window.setTimeout(() => {
+        if (!unsafe.current) return
+        setToast({
+          key: Date.now(), stay: true,
+          text: `No internet. Your notes are safe in this browser, but ${drive.current ? 'not in Google Drive yet' : 'there is no second copy'}. For extra safety, keep a backup file.`,
+          action: { label: 'Save backup file', run: () => void downloadBackup().then(() => setSettingsRef.current({ lastBackup: Date.now() }), (e) => { console.error(e); setToast({ text: "The backup file couldn't be made. Please try again in Settings.", key: Date.now() }) }) },
+        })
+      }, 3000)
+    }
+    const on = () => {
+      clearTimeout(timer)
+      setToast((t) => (t?.stay ? null : t))
+    }
+    if (!navigator.onLine) off()
+    addEventListener('offline', off)
+    addEventListener('online', on)
+    return () => {
+      clearTimeout(timer)
+      removeEventListener('offline', off)
+      removeEventListener('online', on)
+    }
+  }, [])
+  const setSettingsRef = useRef(api.setSettings)
+  setSettingsRef.current = api.setSettings
 
   const book = lib.notebooks.find((n) => n.id === route.notebook && !n.deleted)
   const lectures = book ? lib.sections.filter((s) => s.notebook === book.id && !s.deleted).sort(byOrder) : []

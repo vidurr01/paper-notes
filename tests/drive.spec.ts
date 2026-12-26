@@ -140,3 +140,34 @@ test('Google Drive: pauses when permission runs out, survives no internet, never
   expect(g.role('aside')[0].data.toString()).toContain('From the other device')
   expect(g.bad).toEqual([])
 })
+
+test('Google Drive: Ctrl+S copies at once and says honestly what happened', async ({ page }) => {
+  const g = fakeGoogle()
+  await g.attach(page)
+  await open(page)
+  await button(page, 'Settings').click()
+  await button(page, 'Save to Google Drive').click()
+  await expect(page.getByText('Last copy:')).toBeVisible()
+  await button(page, 'Close').click()
+  const write = async (words: string) => {
+    await editor(page).locator('p').first().click()
+    await page.keyboard.type(words)
+    await page.keyboard.press('Control+s')
+  }
+  const toast = page.locator('.toast')
+  await write('Right now ')
+  await expect(toast).toContainText('Saved in this browser and in Google Drive')
+  expect(g.text()).toContain('Right now') // well before the usual wait
+  g.offline = true
+  await write('While away ')
+  await expect(toast).toContainText("Google Drive can't be reached")
+  expect(g.text()).not.toContain('While away')
+  g.offline = false
+  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await expect.poll(g.text).toContain('While away') // sent as soon as the internet is back
+  g.valid = 'token-2'
+  await write('Next hour ')
+  await expect(toast).toContainText('The copy in Google Drive is paused')
+  await button(page, 'Continue').last().click()
+  await expect.poll(g.text).toContain('Next hour')
+})

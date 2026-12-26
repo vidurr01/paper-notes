@@ -6,6 +6,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: 3,
   timeout: 45_000,
-  use: { actionTimeout: 5_000, channel: 'msedge', baseURL: 'http://localhost:4173', viewport: { width: 1366, height: 768 } },
+  // The offline copy is only wanted in the test that is about it (tests/offline.spec.ts).
+  use: { serviceWorkers: 'block', actionTimeout: 5_000, channel: 'msedge', baseURL: 'http://localhost:4173', viewport: { width: 1366, height: 768 } },
   webServer: { command: 'npm run build && npm run preview', url: 'http://localhost:4173', reuseExistingServer: false, env: { VITE_GOOGLE_CLIENT_ID: 'test-client' } },
 })

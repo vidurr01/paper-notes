@@ -307,6 +307,9 @@ test('a failed save is shown, not hidden', async ({ page }) => {
   await editor(page).locator('p').first().click()
   await page.keyboard.type('hello')
   await expect(page.getByRole('status')).toContainText('Not saved!')
+  await page.keyboard.press('Control+s')
+  await page.waitForTimeout(400)
+  await expect(page.locator('.toast')).toHaveCount(0) // never says saved when it isn't
 })
 
 test('pictures to look at', async ({ page }) => {

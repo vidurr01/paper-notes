@@ -11,4 +11,7 @@ import 'mathlive/static.css'
 import './style.css'
 import { App } from './App'
 
+// Keeps a copy of the app in the browser, so it also opens without internet (see offline.ts).
+if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').catch(console.warn)
+
 createRoot(document.getElementById('root')!).render(<App />)

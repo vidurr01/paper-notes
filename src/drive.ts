@@ -8,7 +8,7 @@ import { getKey, setKey } from './storage'
  */
 
 /** From console.cloud.google.com. It names the app and is not a secret, so it may be public. */
-const CLIENT_ID = ''
+const CLIENT_ID = '317686808549-heu6pd3jb2e92vr8atrers51a12lufp8.apps.googleusercontent.com'
 
 const clientId: string = import.meta.env.VITE_GOOGLE_CLIENT_ID || CLIENT_ID
 export const driveReady = clientId !== ''

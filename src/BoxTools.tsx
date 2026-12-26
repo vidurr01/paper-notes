@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getMarkRange, type Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { hasAnswers, isAnswer } from './answers'
+import { clearFormatting, openLink } from './format'
+import { canLink, removeLink } from './LinkPanel'
 import { BOX_NAMES, boxAt, deleteBox } from './blocks'
 import { Icon, Menu, type MenuItem } from './ui'
 
@@ -75,7 +77,7 @@ export function BoxBin({ editor, onDeleted }: { editor: Editor; onDeleted: (name
  */
 export function RightClick({ editor, actions, covering, onPaste, say }: {
   editor: Editor
-  actions: { answer: MenuItem; hide: MenuItem } // shared with the Tools menu
+  actions: { answer: MenuItem; hide: MenuItem; link: MenuItem } // shared with the Insert and Tools menus
   covering: boolean
   onPaste: (plain: boolean) => Promise<void>
   say: (text: string) => void
@@ -96,7 +98,7 @@ export function RightClick({ editor, actions, covering, onPaste, say }: {
         if (!inside) view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, box.pos)))
       } else if (!inside) {
         const $spot = state.doc.resolve(spot)
-        const marked = getMarkRange($spot, state.schema.marks.answer) ?? getMarkRange($spot, state.schema.marks.highlight)
+        const marked = getMarkRange($spot, state.schema.marks.answer) ?? getMarkRange($spot, state.schema.marks.highlight) ?? getMarkRange($spot, state.schema.marks.link)
         if (!marked && !box) return
         view.dispatch(state.tr.setSelection(marked ? TextSelection.create(state.doc, marked.from, marked.to) : TextSelection.near($spot)))
       }
@@ -135,7 +137,15 @@ export function RightClick({ editor, actions, covering, onPaste, say }: {
     { label: editor.isActive('bold') ? 'Remove bold' : 'Bold', keys: 'Ctrl+B', run: () => run().toggleBold().run() },
     { label: editor.isActive('italic') ? 'Remove italic' : 'Italic', keys: 'Ctrl+I', run: () => run().toggleItalic().run() },
     { label: editor.isActive('underline') ? 'Remove underline' : 'Underline', keys: 'Ctrl+U', run: () => run().toggleUnderline().run() },
+    { label: 'Clear formatting', keys: 'Ctrl+\\', run: () => clearFormatting(editor) },
   )
+  const href: string | undefined = editor.getAttributes('link').href
+  if (href) items.push(
+    { label: 'Open link', keys: 'Ctrl+click', gap: true, run: () => openLink(href) },
+    { ...actions.link, label: 'Edit link' },
+    { label: 'Remove link', run: () => removeLink(editor) },
+  )
+  else if (some && canLink(editor)) items.push({ ...actions.link, label: 'Add a link', gap: true })
   if (some && box !== 'codeBlock') items.push(
     { ...actions.answer, label: isAnswer(editor) ? 'Not an answer' : 'Mark as an answer', gap: true },
     { ...actions.hide, on: undefined, label: covering ? 'Show all answers' : 'Hide all answers', disabled: !covering && !hasAnswers(editor) },
