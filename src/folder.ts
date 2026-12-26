@@ -6,6 +6,7 @@ const FILE = 'paper-notes.json'
 const OLDER = 'Older copies'
 const PICTURES = 'Pictures'
 const DATED = /^paper-notes \d{4}-\d\d-\d\d\.json$/
+const OWN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const KEEP = 30
 
 type Dir = FileSystemDirectoryHandle & {
@@ -73,9 +74,20 @@ function folderPlace(dir: Dir): Place {
       await writeFile(await sub(OLDER), `set aside ${dayName(Date.now())} ${Date.now()}.json`, await read())
       await dir.removeEntry(FILE)
     },
-    images: async () => new Set(await names(await sub(PICTURES))),
+    async images() {
+      const all = await sub(PICTURES)
+      const found = new Map<string, number>()
+      // Only the app's own files count, not something that was put there by hand.
+      for (const n of (await names(all)).filter((x) => OWN.test(x))) found.set(n, (await readFile(all, n))?.lastModified ?? Date.now())
+      return found
+    },
     putImage: async (id, blob) => writeFile(await sub(PICTURES), id, blob),
     getImage: async (id) => (await readFile(await sub(PICTURES), id)) ?? undefined,
+    dropImage: async (id) => (await sub(PICTURES)).removeEntry(id),
+    async eachCopy(read) {
+      const older = await sub(OLDER)
+      for (const n of (await names(older)).filter((x) => x.endsWith('.json'))) read((await (await readFile(older, n))?.text()) ?? '')
+    },
   }
 }
 

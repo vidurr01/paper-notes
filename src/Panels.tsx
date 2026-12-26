@@ -7,7 +7,7 @@ import { chooseDrive, driveReady } from './drive'
 import { chooseFolder, folderSupported } from './folder'
 import { LOOKS, type LookId } from './paper'
 import { buildIndex, search } from './search'
-import { exportLibrary, getKey, importLibrary, type Backup } from './storage'
+import { BIN_DAYS, daysLeft, exportLibrary, getKey, importLibrary, type Backup } from './storage'
 import { Modal } from './ui'
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -243,11 +243,11 @@ export function BinPanel({ onClose }: { onClose: () => void }) {
   }
   return (
     <Modal title="Bin" onClose={onClose}>
-      {!items.length && <p>The bin is empty.</p>}
+      <p>{items.length ? `Things here are deleted forever after ${BIN_DAYS} days.` : 'The bin is empty.'}</p>
       <ul className="bin">
         {items.map((i) => (
           <li key={i.id}>
-            <span><b>{i.name}</b><small>{i.kind}{'from' in i && i.from ? ` from ${i.from}` : ''}, deleted {when(i.deleted)}</small></span>
+            <span><b>{i.name}</b><small>{i.kind}{'from' in i && i.from ? ` from ${i.from}` : ''}, deleted {when(i.deleted)}. {daysLeft(i.deleted) > 1 ? `${daysLeft(i.deleted)} days left` : 'Last day'}</small></span>
             <button onClick={() => restore(i)} aria-label={`Restore ${i.name}`}>Restore</button>
             <button className="danger" aria-label={`Delete ${i.name} forever`} onClick={async () => {
               if (await app.ask({ title: `Delete "${i.name}" forever?`, body: "This can't be undone.", yes: 'Delete forever', danger: true })) erase([i])

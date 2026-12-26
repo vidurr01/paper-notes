@@ -9,7 +9,7 @@ import { Notebook } from './Notebook'
 import { BinPanel, CopyQuestion, SearchPanel, SettingsPanel } from './Panels'
 import type { Jump } from './search'
 import { Shelf } from './Shelf'
-import { allWritten, eraseItems, openLibrary, putItems, setKey, type Library, type Settings } from './storage'
+import { allWritten, eraseItems, expired, openLibrary, putItems, setKey, type Library, type Settings } from './storage'
 import { Modal } from './ui'
 
 /**
@@ -184,6 +184,19 @@ function Desk({ initial }: { initial: Loaded }) {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [api])
+
+  // What has been in the bin for 30 days goes, like in Google Drive. Checked now and then, for a tab that stays open.
+  const libNow = useRef(lib)
+  libNow.current = lib
+  useEffect(() => {
+    const clear = () => {
+      const [notebooks, sections] = expired(libNow.current)
+      if (notebooks.length || sections.length) api.erase(notebooks, sections)
+    }
+    clear()
+    const timer = setInterval(clear, 3_600_000)
+    return () => clearInterval(timer)
+  }, [])
 
   // Without internet, Google Drive can't be reached. Offer a file when no folder on the laptop is getting a copy.
   const copy = useCopy()

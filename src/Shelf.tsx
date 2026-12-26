@@ -60,7 +60,7 @@ export function Shelf() {
   }
   async function remove(n: Notebook) {
     const count = lectures(n.id)
-    if (!(await app.ask({ title: `Delete "${n.name}"?`, body: `The notebook and its ${plural(count, 'lecture')} go to the bin. You can bring them back from there.`, yes: 'Delete notebook', danger: true }))) return
+    if (!(await app.ask({ title: `Delete "${n.name}"?`, body: `The notebook and its ${plural(count, 'lecture')} go to the bin. You can bring them back from there for 30 days.`, yes: 'Delete notebook', danger: true }))) return
     app.put({ notebooks: [{ ...n, deleted: Date.now() }] })
     app.say(`"${n.name}" is in the bin`, { label: 'Undo', run: () => app.put({ notebooks: [n] }) })
   }

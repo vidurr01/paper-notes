@@ -20,10 +20,13 @@ export interface Place {
   keepOlder(): Promise<void>
   /** Moves the current notes out of the way, never deleting them. */
   setAside(): Promise<void>
-  /** Pictures never change, so each is stored once under its id. */
-  images(): Promise<Set<string>>
+  /** Pictures never change, so each is stored once under its id. Gives the time each was put there. */
+  images(): Promise<Map<string, number>>
   putImage(id: string, blob: Blob): Promise<void>
   getImage(id: string): Promise<Blob | undefined>
+  dropImage(id: string): Promise<void>
+  /** Reads every other copy of the notes that is kept there: the dated ones and those set aside. */
+  eachCopy(read: (text: string) => void): Promise<void>
 }
 /** Saving can't go on until the user clicks something. */
 export class NeedsUser extends Error {}
@@ -91,7 +94,7 @@ async function run() {
     if (there !== undefined) await p.keepOlder()
     const data = await exportLibrary()
     // Pictures go first, so the notes never mention one that isn't there.
-    sent ??= await p.images()
+    sent ??= new Set((await p.images()).keys())
     for (const id of imageIds(data.contents)) {
       if (sent.has(id)) continue
       const blob = await getImage(id)
@@ -102,6 +105,7 @@ async function run() {
     await setKey(stampKey(p), [there, data.stamp].filter((s) => s !== undefined))
     await p.write(JSON.stringify(data), data.stamp)
     report({ status: 'ok', savedAt: data.savedAt, waiting: dirty })
+    await dropSparePictures(p, data).catch(console.warn) // not important enough to bother anyone with
   } catch (e) {
     dirty = true
     if (e instanceof NeedsUser || (e as DOMException)?.name === 'NotAllowedError') return report({ status: 'ask', savedAt: state.savedAt })
@@ -109,6 +113,33 @@ async function run() {
     report({ status: 'error', message: e instanceof Plain ? e.message : "The copy can't be saved right now. Trying again soon." })
     timer ||= window.setTimeout(() => void saveCopy(), 30_000)
   }
+}
+
+const WEEK = 7 * 86_400_000
+/**
+ * Once a week, removes pictures that nothing there needs any more. One is only removed when it has
+ * been there for a week and neither the notes, their bin, nor any older copy mentions it. If a
+ * single copy can't be read, nothing is removed.
+ */
+async function dropSparePictures(p: Place, data: Backup) {
+  const key = `${p.kind}Tidied`
+  if (Date.now() - ((await getKey(key)) ?? 0) < WEEK) return
+  await setKey(key, Date.now() - WEEK + WEEK / 7) // if it doesn't work out, tomorrow is soon enough
+  const before: Backup | undefined = await getKey('beforeRestore')
+  const used = imageIds([...data.contents, ...(before?.contents ?? [])])
+  // The week also protects pictures another device has just sent, before the notes that show them.
+  const spare = new Set([...(await p.images())].filter(([id, added]) => !used.has(id) && Date.now() - added > WEEK).map(([id]) => id))
+  if (spare.size)
+    await p.eachCopy((text) => {
+      if (!text.includes('"app":"paper-notes"')) throw new Error("An older copy can't be read, so no pictures were removed")
+      for (const id of spare) if (text.includes(id)) spare.delete(id)
+    })
+  if (place !== p || (spare.size && (await p.stamp()) !== data.stamp)) return // someone else saved meanwhile
+  for (const id of spare) {
+    sent?.delete(id) // if undo brings it back, it is sent again
+    await p.dropImage(id)
+  }
+  await setKey(key, Date.now())
 }
 
 async function conflict(p: Place): Promise<CopyState> {
@@ -185,6 +216,7 @@ export async function takeFoundNotes() {
 export async function keepBrowserNotes() {
   if (!place) return
   await place.setAside()
+  sent = undefined // another device may have removed some
   set({ ...about(place), status: 'ok' })
   await saveCopy()
 }

@@ -18,7 +18,7 @@ export function Contents({ book, open, outline, narrow, naming, setNaming, add }
   const move = (from: number, to: number) => from !== to && to >= 0 && to < list.length && app.put({ sections: moved(list, from, to) })
 
   async function remove(s: Section) {
-    if (!(await app.ask({ title: `Delete "${s.title}"?`, body: 'All its pages and sticky notes go to the bin. You can bring them back from there.', yes: 'Delete lecture', danger: true }))) return
+    if (!(await app.ask({ title: `Delete "${s.title}"?`, body: 'All its pages and sticky notes go to the bin. You can bring them back from there for 30 days.', yes: 'Delete lecture', danger: true }))) return
     const i = at(s.id)
     app.put({ sections: [{ ...s, deleted: Date.now() }] })
     if (s.id === open) app.go(book.id, (list[i + 1] ?? list[i - 1])?.id)

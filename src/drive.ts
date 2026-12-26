@@ -95,8 +95,8 @@ async function call(url: string, init: RequestInit = {}): Promise<Response> {
 }
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
-type File = { id: string; name: string; trashed?: boolean; appProperties?: Record<string, string> }
-const FIELDS = 'id,name,trashed,appProperties'
+type File = { id: string; name: string; trashed?: boolean; createdTime?: string; appProperties?: Record<string, string> }
+const FIELDS = 'id,name,trashed,createdTime,appProperties'
 
 /** Finds this app's files by the label it put on them, so renaming or moving them in Drive is fine. */
 async function find(role: string): Promise<File[]> {
@@ -182,8 +182,13 @@ function drivePlace(email: string): Place {
       main = undefined
     },
     async images() {
-      for (const f of await find('picture')) pictures.set(f.appProperties!.picture, f.id)
-      return new Set(pictures.keys())
+      pictures.clear()
+      const added = new Map<string, number>()
+      for (const f of await find('picture')) {
+        pictures.set(f.appProperties!.picture, f.id)
+        added.set(f.appProperties!.picture, Date.parse(f.createdTime ?? '') || Date.now())
+      }
+      return added
     },
     async putImage(id, blob) {
       const f = await send(undefined, { name: `Picture ${id}`, parents: [await getFolder()], appProperties: { role: 'picture', picture: id } }, blob)
@@ -193,6 +198,14 @@ function drivePlace(email: string): Place {
       if (!pictures.size) await this.images()
       const f = pictures.get(id)
       return f ? (await call(`${API}/${f}?alt=media`)).blob() : undefined
+    },
+    async dropImage(id) {
+      // To Google Drive's own bin, which keeps it for another 30 days.
+      await call(`${API}/${pictures.get(id)}`, json('PATCH', { trashed: true }))
+      pictures.delete(id)
+    },
+    async eachCopy(read) {
+      for (const role of ['main', 'older', 'aside']) for (const f of await find(role)) read(await (await call(`${API}/${f.id}?alt=media`)).text())
     },
   }
 }

@@ -134,7 +134,18 @@ export const putItems = (items: Partial<Library> & { contents?: Content[] }) =>
     ])
   }).then(announce)
 
-/** Permanent. Only ever called from the bin, after asking. */
+const DAY = 86_400_000
+export const BIN_DAYS = 30
+/** How many days something stays in the bin, counted from now. 0 or less means its time is over. */
+export const daysLeft = (deleted: number) => Math.ceil((deleted + BIN_DAYS * DAY - Date.now()) / DAY)
+/** What has been in the bin too long. A notebook takes all its lectures along. */
+export function expired(lib: Library): [notebooks: string[], sections: string[]] {
+  const over = (x: { deleted?: number }) => x.deleted !== undefined && daysLeft(x.deleted) <= 0
+  const books = lib.notebooks.filter(over).map((n) => n.id)
+  return [books, lib.sections.filter((s) => over(s) || books.includes(s.notebook)).map((s) => s.id)]
+}
+
+/** Permanent. Only called from the bin after asking, and for what `expired` finds. */
 export const eraseItems = (notebooks: string[], sections: string[]) =>
   write(async () => {
     const tx = (await db()).transaction(['notebooks', 'sections', 'contents'], 'readwrite')
