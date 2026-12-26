@@ -20,6 +20,7 @@ import { alignFontToRules, LINE, layoutPages, PAGE_H, PAGE_W, STRIDE, TOP, type 
 import { cleanPaste } from './paste'
 import { InkLayer, Pen } from './Pen'
 import { canLink, LinkPanel } from './LinkPanel'
+import { insertMath } from './mathInline'
 import type { Jump } from './search'
 import { allContents, getContent, keepForLater, newId, putItems, type Content, type Note, type Notebook as Book, type Section } from './storage'
 import { Shortcuts } from './Shortcuts'
@@ -602,6 +603,7 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
     { code: 'KeyN', keys: 'Alt+N', label: 'Sticky note', run: add },
     { code: 'Link', keys: 'Ctrl+K', label: 'Link', run: () => (canLink(editor) ? setPanel('link') : app.say("A link can't go here. Put the cursor in normal text first.")) },
     { code: 'KeyM', keys: 'Alt+M', label: 'Formula', run: () => insertFormula(editor) },
+    { code: 'Equal', keys: 'Alt+=', label: 'Formula in a sentence', run: () => { if (!insertMath(editor)) app.say("A formula can't go here. Put the cursor in normal text first.") } },
     { code: 'KeyR', keys: 'Alt+R', label: 'Reference to a formula', run: () => setPicking(true) },
     { code: 'KeyI', keys: 'Alt+I', label: 'Picture', run: () => pictures.current!.click() },
     { code: 'KeyB', keys: 'Alt+B', label: 'Table', run: () => insertTable(editor) },

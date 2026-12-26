@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core'
-import { byOrder } from './app-context'
+import { byOrder, plural } from './app-context'
 import { fullText } from './extensions'
 import { cleanLibrary, newId, type Backup, type Content, type Section } from './storage'
 
@@ -9,6 +9,13 @@ import { cleanLibrary, newId, type Backup, type Content, type Section } from './
  * to the end, so formula numbers stay as they were. What was in the file's bin is left out.
  */
 export type Added = { library: Backup; notebooks: number; lectures: number; copies: string[] }
+
+/** Says in one line what was added. */
+export function tellAdded({ notebooks, lectures, copies }: Added): string {
+  const some = (n: number, one: string) => (n ? [plural(n, one)] : [])
+  const what = [...some(notebooks, 'notebook'), ...some(lectures, 'lecture')].join(' and ')
+  return `Added ${what}.${copies.length ? ` ${copies.length === 1 ? `"${copies[0]}" is` : `${copies.length} of them are`} beside your own, because the two are different.` : ''}`
+}
 
 const change = (node: JSONContent, f: (n: JSONContent) => JSONContent): JSONContent => {
   const next = f(node)
@@ -31,7 +38,7 @@ function gist(c: Content | undefined): string {
   return JSON.stringify([plain, bare(c.notes), bare(c.ink ?? [])])
 }
 
-export function addNotes(here: Backup, file: Backup): Added {
+export function addNotes(here: Backup, file: Backup, from = 'file'): Added {
   const notebooks = [...here.notebooks]
   const sections = [...here.sections]
   const fresh: Content[] = []
@@ -66,7 +73,7 @@ export function addNotes(here: Backup, file: Backup): Added {
       if (twin && (what === EMPTY || what === gists.get(s.id))) continue
       if (known && what !== EMPTY && there.some((x) => gists.get(x.id) === what)) continue
       if (known && same && what === EMPTY) continue
-      const added: Section = { ...s, id: same ? newId() : s.id, notebook: home, order: after(there), title: twin ? `${s.title} (from file)` : s.title }
+      const added: Section = { ...s, id: same ? newId() : s.id, notebook: home, order: after(there), title: twin ? `${s.title} (from ${from})` : s.title }
       sections.push(added)
       gists.set(added.id, what)
       done.lectures++

@@ -91,7 +91,7 @@ export function RightClick({ editor, actions, covering, onPaste, say }: {
       // The editor hears about a new selection a moment late. Let it catch up first.
       ;(view as unknown as { domObserver: { flush(): void } }).domObserver.flush()
       const { state } = view
-      const el = boxOf(e.target)
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.math-in') ?? boxOf(e.target)
       const box = el && boxAt(editor, el)
       const spot = view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? state.selection.from
       const inside = !state.selection.empty && state.selection.ranges.some((r) => spot >= r.$from.pos && spot <= r.$to.pos)
@@ -116,7 +116,7 @@ export function RightClick({ editor, actions, covering, onPaste, say }: {
   const { selection } = editor.state
   const some = !selection.empty
   const { box } = menu
-  const atom = box === 'formula' || box === 'image'
+  const atom = box === 'formula' || box === 'image' || box === 'mathInline'
   const clip = (what: 'cut' | 'copy') => () => {
     if (!document.execCommand(what)) say(`That didn't work. Press Ctrl+${what === 'cut' ? 'X' : 'C'} instead.`)
   }
@@ -132,7 +132,7 @@ export function RightClick({ editor, actions, covering, onPaste, say }: {
     { label: 'Paste', keys: 'Ctrl+V', run: () => void onPaste(false) },
     { label: 'Paste without formatting', keys: 'Ctrl+Shift+V', run: () => void onPaste(true) },
   ]
-  if (box === 'formula') items.push({ label: 'Edit formula', keys: 'Enter', gap: true, run: () => editor.view.nodeDOM(editor.state.selection.from)?.dispatchEvent(new Event('write')) })
+  if (box === 'formula' || box === 'mathInline') items.push({ label: 'Edit formula', keys: 'Enter', gap: true, run: () => editor.view.nodeDOM(editor.state.selection.from)?.dispatchEvent(new Event('write')) })
   if (some && !atom && box !== 'codeBlock') items.push(
     { label: editor.isActive('highlight') ? 'Remove highlight' : 'Highlight', keys: 'Ctrl+Shift+H', gap: true, run: () => run().toggleHighlight().run() },
     { label: editor.isActive('bold') ? 'Remove bold' : 'Bold', keys: 'Ctrl+B', run: () => run().toggleBold().run() },

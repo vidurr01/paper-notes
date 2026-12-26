@@ -17,6 +17,7 @@ const frame = () => new Promise((r) => setTimeout(r, 30))
 async function drawn(page: HTMLElement) {
   const waiting = () =>
     [...page.querySelectorAll('.formula-math')].some((m) => !m.childNodes.length) ||
+    [...page.querySelectorAll('.math-in')].some((m) => !m.childNodes.length) ||
     [...page.querySelectorAll<HTMLImageElement>('.photo:not(.gone) img')].some((i) => !i.src || !i.complete)
   for (const until = Date.now() + 15_000; waiting() && Date.now() < until; ) await frame()
   await document.fonts.ready

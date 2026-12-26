@@ -49,6 +49,8 @@ export async function alignFontToRules(flow: HTMLElement, font: FontId, size: Si
     flow.style.setProperty(`--dy-${tag}`, `${(box.height - 1 - baseline).toFixed(2)}px`)
   }
   probe.remove()
+  // Formulas inside sentences measure themselves against the size of the text.
+  for (const m of flow.querySelectorAll('.math-in')) m.dispatchEvent(new Event('fit'))
 }
 
 /**

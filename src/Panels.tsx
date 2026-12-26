@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { addNotes } from './add'
+import { addNotes, tellAdded, type Added } from './add'
 import { byOrder, plural, useApp } from './app-context'
 import { contains, downloadBackup, missingPictures, readBackup } from './backup'
-import { allowCopy, keepBrowserNotes, stopCopy, takeFoundNotes, useCopy } from './copy'
+import { allowCopy, keepBoth, keepBrowserNotes, stopCopy, takeFoundNotes, useCopy } from './copy'
 import { chooseDrive, driveReady } from './drive'
 import { chooseFolder, folderSupported } from './folder'
 import { LOOKS, type LookId } from './paper'
@@ -84,15 +84,14 @@ export function SettingsPanel({ choose, onClose }: { choose: boolean; onClose: (
   }
   async function add(b: Backup) {
     await app.leave()
-    const { library, notebooks, lectures, copies } = addNotes(await exportLibrary(), b)
-    if (!notebooks && !lectures) {
+    const added = addNotes(await exportLibrary(), b)
+    if (!added.notebooks && !added.lectures) {
       app.say('You already have everything in this file. Nothing was added.')
       return onClose()
     }
-    await importLibrary(library)
+    await importLibrary(added.library)
     await app.reload()
-    const what = [notebooks && plural(notebooks, 'notebook'), lectures && plural(lectures, 'lecture')].filter(Boolean).join(' and ')
-    app.say(`Added ${what}.${copies.length ? ` ${copies.length === 1 ? `"${copies[0]}" is` : `${copies.length} of them are`} beside your own, because the two are different.` : ''}`)
+    app.say(tellAdded(added))
     onClose()
   }
   async function undoLast(b: Backup) {
@@ -204,15 +203,25 @@ export function CopyQuestion() {
       await job()
     } catch (e) {
       console.error(e)
-      app.say("That didn't work, and nothing was changed. Please try again.")
+      app.say("That didn't work, but no notes were lost. Please try again.")
     }
     setBusy(false)
   }
   const take = act(async () => { await app.leave(); await takeFoundNotes(); await app.reload(); app.say('Your notes are back on the shelf') })
+  const both = act(async () => {
+    await app.leave()
+    let added: Added | undefined
+    await keepBoth((mine, found) => (added = addNotes(mine, found, drive ? 'Google Drive' : 'the folder')).library)
+    await app.reload()
+    if (added) app.say(added.notebooks || added.lectures ? tellAdded(added) : 'Your notes here already held everything')
+  })
+  const canMix = !!copy.found && here.notebooks > 0
   return (
     <Modal title={`${drive ? 'Your Google Drive' : 'This folder'} already has notes`} onClose={act(stopCopy)}>
       <p>{copy.found ? <>In <b>{copy.name}</b>: {summary(copy.found)}.</> : <>The notes file in <b>{copy.name}</b> can't be read. {copy.message}</>}</p>
       <p>In this browser: {here.notebooks ? `${plural(here.notebooks, 'notebook')} with ${plural(here.lectures, 'lecture')}` : 'nothing yet'}.</p>
+      {canMix && <p>With <b>Keep both</b>, nothing is lost: if a lecture is different in the two places, you get both versions.</p>}
+      {canMix && <button className="main" disabled={busy} onClick={both}>Keep both</button>}
       {copy.found && <button className={here.notebooks ? '' : 'main'} disabled={busy} onClick={take}>Use the {drive ? 'notes from Google Drive' : "folder's notes"}</button>}
       {(here.notebooks > 0 || !copy.found) && <button disabled={busy} onClick={act(keepBrowserNotes)}>Keep this browser's notes</button>}
       <button disabled={busy} onClick={act(stopCopy)}>Decide later</button>

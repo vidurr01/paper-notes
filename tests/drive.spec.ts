@@ -121,3 +121,43 @@ test('Google Drive: Ctrl+S copies at once and says honestly what happened', asyn
   await button(page, 'Continue').last().click()
   await expect.poll(g.text).toContain('Next hour')
 })
+
+test('Google Drive: Keep both puts two laptops together, here and in Drive', async ({ page }) => {
+  const g = fakeGoogle()
+  await g.attach(page)
+  await open(page)
+  await button(page, 'Settings').click()
+  await button(page, 'Save to Google Drive').click()
+  await expect(page.getByText('Last copy:')).toBeVisible()
+  await page.keyboard.press('Escape')
+  // The other laptop changed one lecture, added one, and used a picture
+  const theirs = JSON.parse(g.text())
+  theirs.stamp = 'other-laptop'
+  const shot = 'abcdabcd-0000-4000-8000-000000000000'
+  theirs.contents.find((c: any) => c.id === 's1').text = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Written on the other laptop' }] }, { type: 'image', attrs: { img: shot, ratio: 1, w: 200 } }] }
+  theirs.sections.push({ id: 'theirs', notebook: 'n1', title: 'Diodes', order: 2, created: 9 })
+  theirs.contents.push({ ...theirs.contents[0], id: 'theirs', notes: [], text: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'One way only' }] }] } })
+  const main = g.role('main')[0]
+  main.data = Buffer.from(JSON.stringify(theirs))
+  main.appProperties.stamp = 'other-laptop'
+  g.files.push({ id: 'pic', name: 'Picture', trashed: false, appProperties: { role: 'picture', picture: shot }, data: await page.screenshot(), type: 'image/png' })
+
+  await editor(page).locator('p').last().click()
+  await page.keyboard.type('Written here ')
+  await expect(page.getByRole('heading', { name: 'Your Google Drive already has notes' })).toBeVisible({ timeout: 15_000 })
+  await page.screenshot({ path: `${SHOTS}/keep-both.png` })
+  await button(page, 'Keep both').click()
+  await expect(page.locator('.toast')).toContainText('Added 2 lectures. "Capacitors (from Google Drive)" is beside your own')
+  await button(page, 'Open Circuits').click()
+  await expect(page.locator('.contents .title')).toHaveText(['Capacitors', 'Inductors', 'Capacitors (from Google Drive)', 'Diodes'])
+  await button(page, 'Capacitors (from Google Drive)').click()
+  await expect(editor(page)).toContainText('Written on the other laptop')
+  await expect.poll(() => page.locator('.photo img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(100)
+  await button(page, 'Capacitors').click()
+  await expect(editor(page)).toContainText('Written here')
+  // Both are in Drive now, and their version is also set aside as it was
+  await expect.poll(g.text).toContain('Written here')
+  expect(g.text()).toContain('Written on the other laptop')
+  expect(g.role('aside')[0].data.toString()).toBe(JSON.stringify(theirs))
+  expect(g.bad).toEqual([])
+})

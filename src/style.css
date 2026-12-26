@@ -459,6 +459,17 @@ html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760p
 .formula-label:hover, .form-ref:hover { text-decoration: underline; }
 .formula.writing::before, .formula.chosen::before, .picture.chosen .photo { outline: 2px solid color-mix(in srgb, var(--ink) 55%, transparent); }
 .formula math-field { display: block; width: 100%; border: 0; outline: 0; background: none; color: var(--ink); font-size: 21px; --caret-color: var(--ink); --selection-background-color: var(--select); --contains-highlight-background-color: transparent; }
+/* Inside a sentence. The margins take back its height, so it can't push the lines apart. */
+.math-in { display: inline-block; margin: -15px 1px; font-size: .95em; line-height: 1.2; white-space: nowrap; text-indent: 0; border-radius: 3px; cursor: text; }
+.math-in:not(.writing, .covered):hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.math-in.chosen, .math-in.writing { outline: 1.5px solid color-mix(in srgb, var(--ink) 50%, transparent); }
+.math-in.writing { position: relative; z-index: 2; background: color-mix(in srgb, var(--sheet) 82%, #fff); }
+.flow .math-in.covered { outline: none; }
+.math-in.blank { padding: 0 4px; color: var(--soft-ink); outline: 1px dashed var(--soft-ink); }
+.math-in.hit { background: color-mix(in srgb, var(--marker) 55%, transparent); }
+.math-in.hit.now { background: #f08a3c; }
+.math-in math-field { display: inline-block; min-width: 34px; padding: 0 3px; border: 0; outline: 0; background: none; color: var(--ink); font-size: inherit; --caret-color: var(--ink); --selection-background-color: var(--select); --contains-highlight-background-color: transparent; }
+.print .math-in.blank { display: none; }
 @keyframes glow { 0%, 55% { background-color: var(--marker); } }
 .formula.found::before { animation: glow 2.2s ease-out; }
 .form-ref { padding: 0 1px; color: color-mix(in srgb, var(--margin) 55%, var(--ink)); cursor: pointer; }
@@ -503,7 +514,7 @@ html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760p
 .formula-list b { flex: none; width: 74px; font: 18px "Patrick Hand"; }
 .formula-list button > span { overflow: hidden; font-size: 18px; }
 
-.formula math-field::part(virtual-keyboard-toggle), .formula math-field::part(menu-toggle) { display: none; }
+:is(.formula, .math-in) math-field::part(virtual-keyboard-toggle), :is(.formula, .math-in) math-field::part(menu-toggle) { display: none; }
 .symbols { position: absolute; left: 96px; z-index: 12; display: flex; flex-wrap: wrap; gap: 1px; width: 642px; padding: 5px; border-radius: 6px; background: #faf2df; color: #3a2b1b; box-shadow: 0 1px 2px #0006, 0 8px 22px #0006; }
 .symbols button { display: grid; place-items: center; min-width: 30px; height: 34px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: inherit; font-size: 15px; cursor: pointer; }
 .symbols button:nth-child(-n+11) { font-size: 12px; min-width: 39px; }

@@ -196,11 +196,8 @@ export async function stopCopy() {
   set({ status: 'none' })
 }
 
-/** Bring the notes found there into this browser. */
-export async function takeFoundNotes() {
-  if (!state.found || !place) return
-  const { found } = state
-  const p = place
+/** Stores the pictures of the notes found there in this browser. */
+async function bringPictures(found: Backup, p: Place) {
   const pictures: Picture[] = []
   for (const id of imageIds(found.contents)) {
     if (await getImage(id)) continue
@@ -208,9 +205,24 @@ export async function takeFoundNotes() {
     if (blob) pictures.push({ id, blob })
   }
   await putImages(pictures)
+}
+/** Bring the notes found there into this browser. */
+export async function takeFoundNotes() {
+  if (!state.found || !place) return
+  const { found } = state
+  const p = place
+  await bringPictures(found, p)
   await importLibrary(found)
   await setKey(stampKey(p), [found.stamp])
   set({ ...about(p), status: 'ok', savedAt: found.savedAt })
+}
+/** Puts both together with `merge`, here and there. The notes found there are also set aside as they were. */
+export async function keepBoth(merge: (here: Backup, found: Backup) => Backup) {
+  if (!state.found || !place) return
+  const { found } = state
+  await bringPictures(found, place)
+  await importLibrary(merge(await exportLibrary(), found))
+  await keepBrowserNotes()
 }
 /** Keep this browser's notes. The other ones are set aside, never lost. */
 export async function keepBrowserNotes() {

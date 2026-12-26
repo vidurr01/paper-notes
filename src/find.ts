@@ -35,8 +35,11 @@ function look(doc: DocNode, { words, exact, notes }: Pick<Find, 'words' | 'exact
   doc.descendants((block, pos) => {
     if (block.type.name === 'formula') for (const s of spotsIn(tidy(block.attrs.latex), words, exact)) hits.push({ kind: 'formula', from: pos, ...s })
     if (!block.isTextblock) return true
-    // Line breaks and formula mentions take one place each, as in the document, so places match.
-    each(block.textBetween(0, block.content.size, undefined, '\ufffc'), (a, b) => hits.push({ kind: 'text', from: pos + 1 + a, to: pos + 1 + b }))
+    // Line breaks, formula mentions and formulas take one place each, as in the document, so places match.
+    const here: Exclude<Hit, { kind: 'note' }>[] = []
+    each(block.textBetween(0, block.content.size, undefined, '\ufffc'), (a, b) => here.push({ kind: 'text', from: pos + 1 + a, to: pos + 1 + b }))
+    block.forEach((n, at) => { if (n.type.name === 'mathInline') for (const s of spotsIn(tidy(n.attrs.latex), words, exact)) here.push({ kind: 'formula', from: pos + 1 + at, ...s }) })
+    hits.push(...here.sort((a, b) => a.from - b.from))
     return false
   })
   for (const n of notes) each(n.text, (start, end) => hits.push({ kind: 'note', id: n.id, start, end }))

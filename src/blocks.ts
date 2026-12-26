@@ -18,7 +18,7 @@ import { newId } from './storage'
  */
 const TALLEST = 30 // lines; a box taller than a page could never fit anywhere
 const lines = (px: number, least = 1) => Math.min(TALLEST, Math.max(least, Math.ceil(px / LINE)))
-const el = (tag: string, className: string) => Object.assign(document.createElement(tag), { className })
+export const el = (tag: string, className: string) => Object.assign(document.createElement(tag), { className })
 /** Tells the page that a box changed size without the text changing. */
 const resized = (from: HTMLElement) => from.dispatchEvent(new Event('block-resized', { bubbles: true }))
 
@@ -39,16 +39,32 @@ const SYMBOLS: [string, string, string][] = [
   ...['times', 'pm', 'neq', 'le', 'ge', 'approx', 'to', 'infty', 'degree', 'pi', 'theta', 'omega', 'alpha', 'beta', 'lambda', 'mu', 'rho', 'sigma', 'tau', 'phi', 'epsilon', 'eta', 'Delta', 'Omega', 'nabla'].map((n): [string, string, string] => [`\\${n}`, n, `\\${n}`]),
 ]
 
+/** The row of buttons below a formula that is being written. */
+export function symbolStrip(f: MathfieldElement, show: (latex: string) => string) {
+  const strip = el('div', 'symbols')
+  strip.addEventListener('mousedown', (e) => e.preventDefault()) // keep writing in the formula
+  for (const [look, name, latex] of SYMBOLS) {
+    const b = document.createElement('button')
+    b.innerHTML = show(look)
+    b.title = name
+    b.ariaLabel = name
+    b.tabIndex = -1
+    b.addEventListener('click', () => { f.insert(latex, { focus: true, selectionMode: 'placeholder' }); f.dispatchEvent(new Event('input')) })
+    strip.append(b)
+  }
+  return strip
+}
+
 /** What people call each box. */
-export const BOX_NAMES: Record<string, string> = { formula: 'formula', image: 'picture', table: 'table', codeBlock: 'code box' }
+export const BOX_NAMES: Record<string, string> = { formula: 'formula', image: 'picture', table: 'table', codeBlock: 'code box', mathInline: 'formula' }
 /** Which box in the text this is on the page. */
 export function boxAt(editor: Editor, dom: HTMLElement) {
   let found: { pos: number; node: DocNode } | undefined
   editor.state.doc.descendants((node, pos) => {
     if (found) return false
-    if (!(node.type.name in BOX_NAMES)) return !node.isTextblock
-    if (editor.view.nodeDOM(pos) === dom) found = { pos, node }
-    return false
+    if (node.type.name in BOX_NAMES && editor.view.nodeDOM(pos) === dom) found = { pos, node }
+    // Formulas in a sentence can be anywhere, also in a table. The other boxes are never inside one another.
+    return dom.matches('.math-in') || !(node.type.name in BOX_NAMES || node.isTextblock)
   })
   return found
 }
@@ -205,17 +221,7 @@ export const Formula = Node.create({
       math.style.fontSize = ''
       math.replaceChildren(f)
       dom.classList.add('writing')
-      strip = el('div', 'symbols')
-      strip.addEventListener('mousedown', (e) => e.preventDefault()) // keep writing in the formula
-      for (const [show, name, latex] of SYMBOLS) {
-        const b = document.createElement('button')
-        b.innerHTML = convertLatexToMarkup(show)
-        b.title = name
-        b.ariaLabel = name
-        b.tabIndex = -1
-        b.addEventListener('click', () => { f.insert(latex, { focus: true, selectionMode: 'placeholder' }); f.dispatchEvent(new Event('input')) })
-        strip.append(b)
-      }
+      strip = symbolStrip(f, convertLatexToMarkup)
       dom.closest('.sheets')?.append(strip)
       f.addEventListener('input', () => {
         fit()

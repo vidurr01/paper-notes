@@ -2,6 +2,7 @@ import { Mark, type Editor } from '@tiptap/core'
 import type { Node as DocNode } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { boxAt } from './blocks'
 
 /**
  * Hide answers. Words carry an "answer" mark, formulas and pictures an "answer" attribute. While
@@ -101,12 +102,16 @@ function selected(editor: Editor) {
   const boxes: [number, DocNode][] = []
   // A formula being written on comes first.
   const writing = document.activeElement?.closest<HTMLElement>('.formula')?.dataset.id
+  const small = document.activeElement?.closest<HTMLElement>('.math-in') // one inside a sentence
   if (writing) doc.descendants((n, pos) => void (n.type.name === 'formula' && n.attrs.id === writing && boxes.push([pos, n])))
-  else if (selection.empty) return null
+  else if (small) {
+    const found = boxAt(editor, small)
+    if (found) return { boxes, words: [{ from: found.pos, to: found.pos + 1, marked: found.node.marks.some((m) => m.type === mark) }], off: found.node.marks.some((m) => m.type === mark) }
+  } else if (selection.empty) return null
   else doc.nodesBetween(selection.from, selection.to, (n, pos) => void (BOXES.includes(n.type.name) && boxes.push([pos, n])))
 
   const words: { from: number; to: number; marked: boolean }[] = []
-  if (!writing && !(selection instanceof NodeSelection))
+  if (!writing && !small && !(selection instanceof NodeSelection && selection.node.isBlock))
     for (const { $from, $to } of selection.ranges)
       doc.nodesBetween($from.pos, $to.pos, (n, pos, parent) => {
         if (n.isInline && parent?.type.allowsMarkType(mark)) words.push({ from: Math.max(pos, $from.pos), to: Math.min(pos + n.nodeSize, $to.pos), marked: n.marks.some((m) => m.type === mark) })

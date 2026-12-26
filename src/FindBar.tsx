@@ -46,6 +46,7 @@ export function FindBar({ editor, notes, setNotes, call, say, onClose }: {
   const change = (all: boolean) => {
     const before = notes
     const done = replace(editor, other, all)
+    if (all) box.current!.focus() // the button just used may switch off, and Esc should still work
     const after = editor.state.doc
     if (done.notes.length) setNotes(done.notes)
     const left = done.broken ? ` ${done.broken === 1 ? 'One was' : `${done.broken} were`} left alone, because this would break the formula.` : ''

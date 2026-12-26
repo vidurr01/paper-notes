@@ -41,7 +41,9 @@ const folderFile = (p: Page, change?: string) =>
     const o = await dir.getDirectoryHandle('Older copies').catch(() => null)
     if (o) for await (const n of (o as any).keys()) older.push(n)
     const f = await dir.getFileHandle('paper-notes.json').catch(() => null)
-    return { text: f ? await (await f.getFile()).text() : '', older }
+    // The app may be putting a new file in its place at this very moment.
+    const now = f ? await f.getFile().then((x) => x.text()).catch((e) => { if (e.name === 'NotFoundError') return ''; throw e }) : ''
+    return { text: now, older }
   }, change)
 
 test('notebooks: make, rename, reorder, delete, restore', async ({ page }) => {
