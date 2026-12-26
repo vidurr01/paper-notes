@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { AppContext, byOrder, type App as Api, type Ask } from './app-context'
-import { allowCopy, saveCopyNow, startCopy, useCopy } from './copy'
+import { allowCopy, renewCopy, saveCopyNow, startCopy, useCopy } from './copy'
 import { lastDrive } from './drive'
 import { lastFolder } from './folder'
 import { downloadBackup } from './backup'
@@ -77,7 +77,11 @@ async function saveNow(say: Api['say']) {
   await new Promise((r) => setTimeout(r, 60))
   if (document.querySelector('.status.failed')) return
   say('Saved in this browser')
-  const copy = await saveCopyNow()
+  let copy = await saveCopyNow()
+  if (copy.status === 'ask') {
+    await renewCopy()
+    copy = await saveCopyNow()
+  }
   const where = copy.kind === 'drive' ? 'Google Drive' : 'your folder'
   if (copy.status === 'ok') say(`Saved in this browser and in ${where}`)
   else if (copy.status === 'ask') say(`Saved in this browser. The copy in ${where} is paused.`, { label: 'Continue', run: () => void allowCopy().catch((e) => say(e.message)) })
@@ -233,6 +237,13 @@ function Desk({ initial }: { initial: Loaded }) {
   }, [])
   const setSettingsRef = useRef(api.setSettings)
   setSettingsRef.current = api.setSettings
+
+  // Only on clicks after which nobody is typing yet, because Google's window may show for a moment.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => { if ((e.target as HTMLElement).closest?.('[data-renew]')) void renewCopy() }
+    addEventListener('click', onClick)
+    return () => removeEventListener('click', onClick)
+  }, [])
 
   const book = lib.notebooks.find((n) => n.id === route.notebook && !n.deleted)
   const lectures = book ? lib.sections.filter((s) => s.notebook === book.id && !s.deleted).sort(byOrder) : []

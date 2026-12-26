@@ -129,7 +129,7 @@ export function SettingsPanel({ choose, onClose }: { choose: boolean; onClose: (
         ) : (
           <>
             <p>
-              {copy.status === 'ask' && (copy.kind === 'drive' ? <>Saving to Google Drive (<b>{copy.name}</b>) is paused until you continue. Google asks for this about once an hour.</> : <>The browser needs your OK to keep saving to <b>{copy.name}</b>.</>)}
+              {copy.status === 'ask' && (copy.kind === 'drive' ? <>Saving to Google Drive (<b>{copy.name}</b>) is waiting for Google's permission, which ends after an hour. It usually goes on by itself when you open a notebook, change lectures or press Ctrl+S.</> : <>The browser needs your OK to keep saving to <b>{copy.name}</b>.</>)}
               {copy.status === 'error' && <>{copy.message} Your notes are still safe in this browser.</>}
               {(copy.status === 'ok' || busy) && <>Saving to {copy.kind === 'drive' ? <>Google Drive (<b>{copy.name}</b>), in the Paper Notes folder</> : <><b>{copy.name}</b>, in the file paper-notes.json</>}.{copy.savedAt && ` Last copy: ${when(copy.savedAt)}.`}</>}
             </p>

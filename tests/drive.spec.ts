@@ -117,9 +117,10 @@ test('Google Drive: Ctrl+S copies at once and says honestly what happened', asyn
   await expect.poll(g.text).toContain('While away') // sent as soon as the internet is back
   g.valid = 'token-2'
   await write('Next hour ')
-  await expect(toast).toContainText('The copy in Google Drive is paused')
-  await button(page, 'Continue').last().click()
-  await expect.poll(g.text).toContain('Next hour')
+  // The permission ran out: Ctrl+S renews it without a question, and the notes arrive
+  await expect(toast).toContainText('Saved in this browser and in Google Drive')
+  expect(g.text()).toContain('Next hour')
+  expect(await page.evaluate(() => (window as any).lastSignIn.prompt)).toBe('none')
 })
 
 test('Google Drive: Keep both puts two laptops together, here and in Drive', async ({ page }) => {
@@ -160,4 +161,53 @@ test('Google Drive: Keep both puts two laptops together, here and in Drive', asy
   expect(g.text()).toContain('Written on the other laptop')
   expect(g.role('aside')[0].data.toString()).toBe(JSON.stringify(theirs))
   expect(g.bad).toEqual([])
+})
+
+test('Google Drive: the hourly permission renews itself with ordinary clicks, and never nags', async ({ page }) => {
+  const g = fakeGoogle()
+  await g.attach(page)
+  await open(page)
+  await button(page, 'Settings').click()
+  await button(page, 'Save to Google Drive').click()
+  await expect(page.getByText('Last copy:')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const signIns = () => page.evaluate(() => (window as any).signIns ?? 0)
+  const lasts = (minutes: number) => page.evaluate((m) => localStorage.setItem('paper-notes:google', JSON.stringify({ value: 'token-1', until: Date.now() + m * 60_000 })), minutes)
+  expect(await signIns()).toBe(1)
+  await button(page, 'Inductors').click() // plenty of time left
+  await expect(editor(page)).toContainText('inductor')
+  expect(await signIns()).toBe(1)
+  // Nearly over: writing is left alone, changing lectures renews it
+  await lasts(10)
+  await editor(page).locator('p').first().click()
+  await page.keyboard.type('Hello ')
+  await page.waitForTimeout(300)
+  expect(await signIns()).toBe(1)
+  await button(page, 'Capacitors').click()
+  await expect.poll(signIns).toBe(2)
+  expect(await page.evaluate(() => (window as any).lastSignIn)).toMatchObject({ prompt: 'none', login_hint: 'student@example.com' })
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('paper-notes:google')!).until - Date.now())).toBeGreaterThan(50 * 60_000)
+  // The next day: over since long, and opening a notebook is enough
+  await lasts(-600)
+  await page.locator('.toolbar').getByRole('button', { name: 'Shelf' }).waitFor()
+  await page.goto('/#/')
+  await page.reload()
+  await expect(page.getByText("waiting for Google's permission")).toBeVisible()
+  await button(page, 'Open Circuits').click()
+  await expect(page.locator('.status')).toContainText('Saved to Google Drive', { timeout: 10_000 })
+  expect(await signIns()).toBe(1) // counted from the reload
+  // When Google wants to ask something, it is tried once and then left to the user
+  g.answer = 'no'
+  await lasts(-1)
+  await button(page, 'Inductors').click()
+  await expect.poll(signIns).toBe(2)
+  await button(page, 'Capacitors').click()
+  await page.waitForTimeout(300)
+  expect(await signIns()).toBe(2)
+  await editor(page).locator('p').first().click()
+  await page.keyboard.type('More ')
+  await expect(page.getByText('Google Drive copy is paused')).toBeVisible({ timeout: 12_000 })
+  g.answer = 'ok'
+  await button(page, 'Google Drive copy is paused. Continue').click()
+  await expect.poll(g.text).toContain('More')
 })

@@ -86,7 +86,7 @@ export function Shelf() {
       )}
       {(copy.status === 'ask' || copy.status === 'error') && (
         <p className="reminder" role="note">
-          {copy.status === 'error' ? `${copy.message} Your notes are still safe in this browser.` : copy.kind === 'drive' ? 'Saving to Google Drive is paused until you continue. Google asks for this about once an hour.' : `The browser needs your OK to keep saving to "${copy.name}".`}
+          {copy.status === 'error' ? `${copy.message} Your notes are still safe in this browser.` : copy.kind === 'drive' ? "Saving to Google Drive is waiting for Google's permission, which ends after an hour. Opening a notebook usually renews it." : `The browser needs your OK to keep saving to "${copy.name}".`}
           {copy.status === 'ask' ? <button onClick={() => pick(allowCopy)}>{copy.kind === 'drive' ? 'Continue' : 'Allow saving'}</button> : <button onClick={app.openSettings}>Fix it in Settings</button>}
         </p>
       )}
@@ -117,7 +117,7 @@ export function Shelf() {
                   onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(b.id) } }}
                   onDrop={(e) => { e.preventDefault(); if (drag) move(books.findIndex((x) => x.id === drag), i) }}
                 >
-                  <button className="book" style={{ ['--cover' as string]: COVERS[b.cover % COVERS.length] }} onClick={() => app.go(b.id)} aria-label={`Open ${b.name}`}>
+                  <button className="book" data-renew style={{ ['--cover' as string]: COVERS[b.cover % COVERS.length] }} onClick={() => app.go(b.id)} aria-label={`Open ${b.name}`}>
                     <span className="book-label"><BookName name={b.name} /><small>{plural(lectures(b.id), 'lecture')}</small></span>
                   </button>
                   <button className="book-more" aria-label={`Options for ${b.name}`} title="Options" onClick={(e) => setMenu({ book: b, at: e.currentTarget.getBoundingClientRect() })}><Icon d={DOTS} /></button>

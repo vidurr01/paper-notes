@@ -13,7 +13,7 @@ export function fakeGoogle() {
   async function attach(p: Page) {
     await p.exposeFunction('googleAnswer', () => ({ type: g.answer, token: g.valid, scope: g.scope }))
     await p.route('https://accounts.google.com/gsi/client', (r) =>
-      r.fulfill({ contentType: 'text/javascript', body: `window.google={accounts:{oauth2:{initTokenClient:(c)=>({requestAccessToken:async()=>{window.lastSignIn=c;const a=await googleAnswer();a.type==='ok'?c.callback({access_token:a.token,expires_in:3599,scope:a.scope}):c.error_callback({type:a.type})}})}}}` }))
+      r.fulfill({ contentType: 'text/javascript', body: `window.google={accounts:{oauth2:{initTokenClient:(c)=>({requestAccessToken:async()=>{window.lastSignIn=c;const a=await googleAnswer();window.signIns=(window.signIns??0)+1;a.type==='no'?c.callback({error:'interaction_required'}):a.type==='ok'?c.callback({access_token:a.token,expires_in:3599,scope:a.scope}):c.error_callback({type:a.type})}})}}}` }))
     await p.route('https://www.googleapis.com/**', async (r) => {
       const q = r.request()
       const url = new URL(q.url())

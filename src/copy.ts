@@ -12,6 +12,8 @@ export interface Place {
   wait: number // how long to collect changes before saving, in ms
   /** Asks the user for permission again. Only call this from a click. */
   allow(): Promise<boolean>
+  /** Prolongs a permission that is running out, without asking anything. Only call this from a click. */
+  renew?(): Promise<boolean>
   /** Stamp of the notes there, or undefined when there are none. */
   stamp(): Promise<string | undefined>
   read(): Promise<string>
@@ -184,6 +186,14 @@ export async function usePlaceFromNowOn(p: Place) {
 export async function allowCopy() {
   const p = place
   if (!p || !(await p.allow()) || place !== p) return
+  set({ ...about(p), status: 'ok', savedAt: state.savedAt })
+  await saveCopy()
+}
+/** Called with clicks the user makes anyway, so that they are hardly ever asked to continue. */
+export async function renewCopy() {
+  const p = place
+  if (!p?.renew || state.status === 'conflict' || !(await p.renew()) || place !== p) return
+  if (state.status !== 'ask') return
   set({ ...about(p), status: 'ok', savedAt: state.savedAt })
   await saveCopy()
 }

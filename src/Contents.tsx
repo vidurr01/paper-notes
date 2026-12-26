@@ -52,7 +52,7 @@ export function Contents({ book, open, outline, narrow, naming, setNaming, add }
                 }}
               />
             ) : (
-              <button className="title" aria-current={s.id === open ? 'page' : undefined} onDoubleClick={() => setNaming(s.id)} onClick={() => { if (s.id !== open) app.go(book.id, s.id); narrow() }}>{s.title}</button>
+              <button className="title" data-renew aria-current={s.id === open ? 'page' : undefined} onDoubleClick={() => setNaming(s.id)} onClick={() => { if (s.id !== open) app.go(book.id, s.id); narrow() }}>{s.title}</button>
             )}
             <button className="more" aria-label={`Options for ${s.title}`} onClick={(e) => setMenu({ s, at: e.currentTarget.getBoundingClientRect() })}><Icon d={DOTS} /></button>
             {s.id === open && outline.length > 0 && (

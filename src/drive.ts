@@ -4,7 +4,8 @@ import { getKey, setKey } from './storage'
 /**
  * Saving into the user's own Google Drive, straight from the browser. The app asks only for
  * `drive.file`, which lets it see files it made itself and nothing else in the Drive.
- * Google gives permission for about an hour at a time, and renewing it needs a click.
+ * Google gives permission for about an hour at a time, and only a server could get more. Renewing it
+ * needs a click, so it rides along with clicks the user makes anyway (see renewCopy in copy.ts).
  */
 
 /** From console.cloud.google.com. It names the app and is not a secret, so it may be public. */
@@ -34,6 +35,26 @@ const signedIn = () => {
   }
 }
 
+const EARLY = 20 * 60_000 // renew this long before the end, so saving seldom has to stop
+let renewing = false
+let refused = false // then only the user's own click on Continue helps
+async function renew(email: string): Promise<boolean> {
+  const t: Token | null = JSON.parse(localStorage.getItem(TOKEN) ?? 'null')
+  if (renewing || refused || !navigator.onLine || (t && t.until - Date.now() > EARLY)) return false
+  renewing = true
+  try {
+    const done = await signIn(email, true)
+    refused = !done
+    return done
+  } catch (e) {
+    console.warn('Google did not renew the permission by itself', e)
+    refused = true
+    return false
+  } finally {
+    renewing = false
+  }
+}
+
 let script: Promise<void> | undefined
 /** Google's sign-in code is only loaded once someone chooses to use Drive. */
 const loadGoogle = () =>
@@ -49,13 +70,16 @@ const loadGoogle = () =>
     document.head.append(s)
   }))
 
-/** Returns false when the user closes Google's window. Call it from a click, or the window gets blocked. */
-async function signIn(email?: string): Promise<boolean> {
+/**
+ * Returns false when the user closes Google's window. Call it from a click, or the window gets blocked.
+ * `quiet` never shows a question: Google either renews the permission or says no.
+ */
+async function signIn(email?: string, quiet = false): Promise<boolean> {
   await loadGoogle()
   return new Promise((ok, fail) => {
     ;(window as any).google.accounts.oauth2.initTokenClient({
       client_id: clientId, scope: SCOPE,
-      ...(email ? { login_hint: email, prompt: '' } : { prompt: 'select_account' }),
+      ...(email ? { login_hint: email, prompt: quiet ? 'none' : '' } : { prompt: 'select_account' }),
       callback(r: any) {
         if (r.error === 'access_denied') return ok(false)
         if (r.error) return fail(new Plain(`Google didn't allow this (${r.error}).`))
@@ -156,7 +180,12 @@ function drivePlace(email: string): Place {
   }
   return {
     kind: 'drive', name: email, wait: 8000,
-    allow: () => signIn(email),
+    async allow() {
+      const done = await signIn(email)
+      if (done) refused = false
+      return done
+    },
+    renew: () => renew(email),
     async stamp() {
       const f = await getMain()
       return f && (f.appProperties?.stamp ?? 'unreadable')
@@ -212,6 +241,7 @@ function drivePlace(email: string): Place {
 
 export async function lastDrive() {
   const saved: { email: string } | undefined = await getKey('drive')
+  if (saved) void loadGoogle().catch(() => {}) // ready in time for the first click, see renew
   return saved && { place: drivePlace(saved.email), ready: signedIn() }
 }
 

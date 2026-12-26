@@ -44,7 +44,7 @@ function Top({ frame, menus, status }: { frame: Frame; menus?: ReactNode; status
   const app = useApp()
   return (
     <div className="bar-top">
-      <button onClick={() => app.go()} title="Back to the shelf"><Icon d={ICONS.back} /> Shelf</button>
+      <button data-renew onClick={() => app.go()} title="Back to the shelf"><Icon d={ICONS.back} /> Shelf</button>
       <button className="bar-name" aria-label="Contents" aria-pressed={frame.listOpen} title="Show or hide the list of lectures" onClick={frame.toggleList}><b>{frame.book}</b><span>{frame.lecture}</span></button>
       {menus}
       <div className="bar-right">
