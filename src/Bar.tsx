@@ -44,13 +44,13 @@ function Top({ frame, menus, status }: { frame: Frame; menus?: ReactNode; status
   const app = useApp()
   return (
     <div className="bar-top">
-      <button data-renew onClick={() => app.go()} title="Back to the shelf"><Icon d={ICONS.back} /> Shelf</button>
+      <button data-renew onClick={() => app.go()} title="Back to the shelf" aria-label="Shelf"><Icon d={ICONS.back} /> <span className="top-word">Shelf</span></button>
       <button className="bar-name" aria-label="Contents" aria-pressed={frame.listOpen} title="Show or hide the list of lectures" onClick={frame.toggleList}><b>{frame.book}</b><span>{frame.lecture}</span></button>
       {menus}
       <div className="bar-right">
         {status}
-        <button onClick={app.openSearch} title="Search all notebooks (Ctrl+Shift+F)"><Icon d={ICONS.search} /> Search</button>
-        <button onClick={app.openSettings}><Icon d={ICONS.settings} /> Settings</button>
+        <button onClick={app.openSearch} title="Search all notebooks (Ctrl+Shift+F)" aria-label="Search"><Icon d={ICONS.search} /> <span className="top-word">Search</span></button>
+        <button onClick={app.openSettings} title="Settings" aria-label="Settings"><Icon d={ICONS.settings} /> <span className="top-word">Settings</span></button>
       </div>
     </div>
   )

@@ -34,6 +34,9 @@ export type Heading = { text: string; level: number; block: number }
 type SaveState = 'saved' | 'saving' | 'failed'
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max)
 const WIDE = 1290 // room for the contents list beside the page
+const TEXT_END = 738 // where the writing stops, from the left edge of the paper (.flow in style.css)
+/** When the window is narrower than the paper, this shows the writing in full and hides the empty margin. */
+const besideText = () => Math.max(0, TEXT_END + 12 - document.documentElement.clientWidth)
 
 export function Notebook({ book, section, jump }: { book: Book; section: Section | undefined; jump: (Jump & { key: number }) | null }) {
   const app = useApp()
@@ -43,6 +46,34 @@ export function Notebook({ book, section, jump }: { book: Book; section: Section
   const [outline, setOutline] = useState<Heading[]>([])
   const [naming, setNaming] = useState<string | null>(null)
   const id = section?.id
+
+  // Making the window smaller puts the contents list away, so it never lies over the writing. It comes back with the room.
+  const latestList = useRef(list)
+  latestList.current = list
+  const busy = useRef(false)
+  busy.current = naming !== null
+  useEffect(() => {
+    const root = document.documentElement
+    let wide = innerWidth >= WIDE
+    let putAway = false
+    let before = root.clientWidth
+    const fit = () => {
+      root.style.setProperty('--win', `${root.clientWidth}px`)
+      if (root.clientWidth !== before) {
+        before = root.clientWidth
+        scrollTo(besideText(), scrollY)
+      }
+      const now = innerWidth >= WIDE
+      if (now === wide) return
+      if (!now && busy.current) return // a name is being written there
+      wide = now
+      if (now ? putAway : latestList.current) setList(now)
+      putAway = !now && latestList.current
+    }
+    const watch = new ResizeObserver(fit)
+    watch.observe(root)
+    return () => watch.disconnect()
+  }, [])
 
   useEffect(() => {
     let current = true
@@ -388,7 +419,7 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
   const spot = `scroll:${initial.id}`
   useEffect(() => {
     if (!ready) return
-    if (!jump) scrollTo(0, Number(sessionStorage.getItem(spot)) || 0)
+    if (!jump) scrollTo(besideText(), Number(sessionStorage.getItem(spot)) || 0)
     const keep = () => sessionStorage.setItem(spot, String(scrollY))
     addEventListener('scroll', keep, { passive: true })
     return () => removeEventListener('scroll', keep)
@@ -396,7 +427,8 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
   /** Brings a box into view and lets it glow for a moment. */
   const show = (box: HTMLElement | null | undefined) => {
     if (!box) return
-    scrollBy({ top: box.getBoundingClientRect().top - innerHeight / 2 + 60, behavior: 'smooth' })
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    scrollBy({ top: box.getBoundingClientRect().top - innerHeight / 2 + 60, behavior: calm ? 'auto' : 'smooth' })
     box.classList.remove('found')
     void box.offsetWidth // so the glow can start again
     box.classList.add('found')
@@ -438,7 +470,7 @@ function Lecture({ book, onOutline, initial, jump, frame }: {
       const t = setTimeout(() => setFlash(''), 1800)
       return () => clearTimeout(t)
     }
-    if (jump.block === undefined) return void scrollTo(0, 0)
+    if (jump.block === undefined) return void scrollTo(besideText(), 0)
     // Wait for the search window to close, because it hands the cursor back as it goes.
     const t = setTimeout(() => {
       let i = 0

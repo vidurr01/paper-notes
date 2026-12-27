@@ -78,10 +78,13 @@ export function Shelf() {
       </header>
       {copy.status === 'none' && !app.settings.folderLater && days === 0 && (
         <div className="reminder setup" role="note">
+          <div className="note-shadow" />
+          <div className="note-paper" />
+          <div className="note-fix tape" />
           <b>Keep a safe copy of your notes</b>
           <p>Right now they are only inside this browser. Choose a place once, and from then on every change is saved there by itself.</p>
           <CopyChoices attempt={pick} />
-          <button onClick={() => app.setSettings({ folderLater: true })}>Not now</button>
+          <button className="later" onClick={() => app.setSettings({ folderLater: true })}>Not now</button>
         </div>
       )}
       {(copy.status === 'ask' || copy.status === 'error') && (

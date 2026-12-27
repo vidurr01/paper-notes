@@ -25,13 +25,15 @@ html[data-look="linen"] {
 html { --bar-h: 86px; background: var(--desk) 50% 0 var(--desk-color); }
 /* While writing, the browser keeps the cursor out from under the bar. */
 html:has(.ProseMirror-focused) { scroll-padding-top: calc(var(--bar-h) + 12px); }
-body { margin: 0; min-width: 850px; font: 14px/1.4 "Segoe UI", sans-serif; color: var(--bar-ink); }
+body { margin: 0; font: 14px/1.4 "Segoe UI", sans-serif; color: var(--bar-ink); }
 /* Light falling on the desk, behind the paper */
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--light); }
 button, select { font: inherit; color: inherit; }
 
 /* Small, quiet controls */
-.toolbar { position: sticky; top: 0; z-index: 20; padding-bottom: 7px; background: linear-gradient(#ffffff0d, transparent 30%, #0000001f), var(--bar); border-bottom: 1px solid var(--bar-line); box-shadow: 0 2px 3px #0004, 0 6px 16px #0003; }
+/* In a window narrower than the paper only the paper moves sideways, never the bar. */
+body:has(.toolbar) { min-width: 794px; }
+.toolbar { position: sticky; top: 0; left: 0; width: min(100%, var(--win, 100vw)); z-index: 20; padding-bottom: 7px; background: linear-gradient(#ffffff0d, transparent 30%, #0000001f), var(--bar); border-bottom: 1px solid var(--bar-line); box-shadow: 0 2px 3px #0004, 0 6px 16px #0003; }
 /* A row of stitches along the edge */
 .toolbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; border-bottom: 1.5px dashed color-mix(in srgb, var(--bar-ink) 34%, transparent); pointer-events: none; }
 .bar-top { display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 14px; white-space: nowrap; }
@@ -56,6 +58,13 @@ button, select { font: inherit; color: inherit; }
 .pick svg { position: absolute; right: 6px; pointer-events: none; }
 /* On a small screen the pictures alone are enough */
 @media (max-width: 1200px) { .tray .word, .bar-name span, .status .count { display: none; } .tray i { margin: 0 2px; } .toolbar .drop { width: 104px; } }
+/* Half a screen, beside slides: one row each. What goes away here is still in the menus. */
+@media (max-width: 960px) { .tray .pick, .tray .pick + i { display: none; } .top-word { display: none; } }
+@media (max-width: 800px) {
+  .tray button:is([aria-label^="Print"], [aria-label^="Clear"]) { display: none; }
+  .bar-top { padding: 0 8px; }
+  .toolbar .bar-menus button { padding: 0 7px; }
+}
 .toolbar.low { padding-top: 5px; }
 .toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 0 5px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .toolbar button:hover:enabled { background: color-mix(in srgb, var(--bar-on) 55%, transparent); }
@@ -64,6 +73,7 @@ button, select { font: inherit; color: inherit; }
 .toolbar select { height: 28px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 .status { min-width: 0; margin-right: 8px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; opacity: .8; }
+@media (max-width: 800px) { .toolbar .status { position: fixed; right: 14px; bottom: 10px; margin: 0; padding: 2px 9px; border-radius: 4px; background: var(--bar); opacity: 1; } }
 .low .status { position: fixed; right: 14px; bottom: 10px; margin: 0; padding: 2px 9px; border-radius: 4px; background: var(--bar); opacity: 1; }
 .toolbar .status.failed { position: fixed; right: 14px; bottom: 10px; margin: 0; border-radius: 4px; opacity: 1; background: #9c2f22; color: #fff; font-size: 14px; padding: 8px 12px; }
 .toast { position: fixed; inset: auto auto 18px 50%; margin: 0; border: 0; translate: -50% 0; padding: 8px 10px 8px 16px; border-radius: 5px; background: #3a2f25; color: #f7eedd; }
@@ -217,16 +227,17 @@ html[data-look="linen"] { --strip: #b9c9b4; }
 
 /* Sticky notes: a separate layer above the text */
 .note-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-.note { --c: #f9e58c; --c2: #efcf62; position: absolute; pointer-events: none; transition: scale .32s ease-in-out, rotate .5s ease-in-out; }
+.note, .setup { --c: #f9e58c; --c2: #efcf62; }
+.note { position: absolute; pointer-events: none; transition: scale .32s ease-in-out, rotate .5s ease-in-out; }
 .note.turning { transition: none; }
 .note.color-1 { --c: #f7c8bf; --c2: #eba89c; }
 .note.color-2 { --c: #cfe2b4; --c2: #afcb8e; }
 .note.color-3 { --c: #bfdcea; --c2: #9bc3d6; }
-html[data-look="lamplight"] .note { --c: #ecc868; --c2: #d6a640; }
+html[data-look="lamplight"] :is(.note, .setup) { --c: #ecc868; --c2: #d6a640; }
 html[data-look="lamplight"] .note.color-1 { --c: #dc9a7b; --c2: #c47c5c; }
 html[data-look="lamplight"] .note.color-2 { --c: #b7bd87; --c2: #979e65; }
 html[data-look="lamplight"] .note.color-3 { --c: #a5bcc0; --c2: #82a0a6; }
-html[data-look="linen"] .note { --c: #f7eaa6; --c2: #e9d67c; }
+html[data-look="linen"] :is(.note, .setup) { --c: #f7eaa6; --c2: #e9d67c; }
 html[data-look="linen"] .note.color-1 { --c: #f1d3cd; --c2: #dfb4ab; }
 html[data-look="linen"] .note.color-2 { --c: #d3e0d3; --c2: #b3c8b5; }
 html[data-look="linen"] .note.color-3 { --c: #d8d3e6; --c2: #bcb5d1; }
@@ -444,10 +455,14 @@ html[data-look="lamplight"] .room { background: radial-gradient(ellipse 62% 760p
 .contents .add { display: flex; align-items: center; gap: 7px; margin-top: 8px; padding: 7px 8px; border-radius: 4px; font: 18px "Patrick Hand"; }
 .contents .add:hover { background: #0000000d; }
 
-.setup { text-align: left; }
-.setup b { font-size: 16px; }
-.setup p { margin: 4px 0 6px; }
-.setup button { margin-left: 0; margin-right: 8px; }
+/* A real sticky note, like the ones on the page */
+.setup { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 590px; margin: 20px auto 10px; padding: 26px 28px 22px; rotate: -.8deg; background: none; box-shadow: none; color: #3a2d1c; text-align: left; }
+.setup > :not(.note-shadow, .note-paper, .note-fix) { position: relative; }
+.setup b { width: 100%; font: 25px/1.2 "Patrick Hand"; }
+.setup p { width: 100%; margin: 0 0 6px; }
+.setup button { margin: 0; }
+.setup .choice-hint { order: 1; width: 100%; margin: 2px 0 0; color: inherit; }
+.setup .later { border-color: transparent; background: none; color: inherit; text-decoration: underline; }
 .choice-hint { display: block; margin: 4px 0 8px; color: #5d4a30; }
 .reminder .main { border-color: #5a3a20; background: #74492a; color: #fff6e6; }
 
@@ -570,6 +585,13 @@ html .plain-paper { --sheet: #fff; --ink: #1c1c1c; --soft-ink: #5a5a5a; --margin
 .plain-paper .formula::before { background: #fff; box-shadow: 0 0 0 .75px #999; }
 @page { size: A4; margin: 0; }
 @page sheet { size: A4; margin: 16mm; }
+/* For people who turned animations off in Windows. Colors may still fade; lifting a note is handled in StickyNote.tsx. */
+@media (prefers-reduced-motion: reduce) {
+  .note, .note-shadow::before, .note-shadow::after, .book { transition: none; }
+  .note.lifted { scale: 1; }
+  .note.flash { animation: none; }
+  .cell .book:hover, .cell .book:focus-visible { translate: none; }
+}
 @media print {
   html, body { background: #fff !important; min-width: 0; }
   body::before { content: none; }
