@@ -2,6 +2,7 @@ import { Node, type Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import type { MathfieldElement } from 'mathlive'
 import { el, loadMath, symbolStrip } from './blocks'
+import { addMathKeys, isBlank } from './mathKeys'
 
 /**
  * A formula inside a sentence, for x² or ΔH between words. Unlike the boxes in blocks.ts it has no
@@ -85,7 +86,7 @@ export const MathInline = Node.create({
     function leave(after: boolean) {
       const pos = getPos()
       if (pos === undefined) return
-      const empty = !field?.value.trim()
+      const empty = isBlank(field?.value ?? '')
       done()
       const { tr } = editor.state
       if (empty) tr.delete(pos, pos + 1)
@@ -107,6 +108,7 @@ export const MathInline = Node.create({
       strip = symbolStrip(f, convertLatexToMarkup)
       dom.closest('.sheets')?.append(strip)
       f.addEventListener('input', () => { save(f.value); tellPage(dom); place() })
+      addMathKeys(f)
       f.addEventListener('keydown', (e) => {
         const out = e.key === 'Escape' || (e.key === 'Enter' && f.mode !== 'latex')
         if (!out && !(e.key === 'Backspace' && !f.value)) return

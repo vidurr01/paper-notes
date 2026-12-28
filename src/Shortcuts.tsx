@@ -19,6 +19,7 @@ const NOTES: Keys[] = [
   ['Attach to text', 'Alt+A'], ['Tape, pin or neither', 'Alt+T'], ['Straighten or tilt', 'Alt+S'], ['Change color', 'Alt+C'], ['Lift to read underneath', 'Alt+L'],
   ['Duplicate', 'Alt+U'], ['Put on top', 'Alt+↑'], ['Slide under', 'Alt+↓'], ['Delete', 'Alt+Del'],
 ]
+const MATH: Keys[] = [['New line', 'Shift+Enter'], ['Words, like its name', '"'], ['Leave a fraction or power', 'Space'], ['Finish', 'Enter']]
 const PEN: Keys[] = [['Straight line, square or circle', 'Hold Shift'], ['Undo the last drawing', 'Ctrl+Z'], ['Put the pen away', 'Esc']]
 
 /** Every shortcut in one place. The Insert and Tools shortcuts come from the menus themselves. */
@@ -39,6 +40,7 @@ export function Shortcuts({ inserts, tools, onClose }: { inserts: MenuItem[]; to
         {group('Text', TEXT)}
         {group('Sticky notes', NOTES, 'Point at a note, or click it, first.')}
         {group('Editing', EDIT)}
+        {group('While writing a formula', MATH)}
         {group('While drawing', PEN)}
         {group('At the start of a line', TYPED)}
       </div>

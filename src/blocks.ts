@@ -8,6 +8,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { MathfieldElement } from 'mathlive'
 import { allFormulas, findFormula, formulaLabel } from './formulas'
 import { imageUrl } from './images'
+import { addMathKeys, changeLine, isBlank, toggleWords } from './mathKeys'
 import { LINE } from './paper'
 import { newId } from './storage'
 
@@ -43,6 +44,12 @@ const SYMBOLS: [string, string, string][] = [
 export function symbolStrip(f: MathfieldElement, show: (latex: string) => string) {
   const strip = el('div', 'symbols')
   strip.addEventListener('mousedown', (e) => e.preventDefault()) // keep writing in the formula
+  const words = Object.assign(el('button', 'words'), { textContent: 'Words', title: 'Words, like the name of a formula (type ")', tabIndex: -1 })
+  words.addEventListener('click', () => toggleWords(f))
+  const mark = () => words.setAttribute('aria-pressed', String(f.mode === 'text'))
+  f.addEventListener('mode-change', () => setTimeout(mark))
+  mark()
+  strip.append(words)
   for (const [look, name, latex] of SYMBOLS) {
     const b = document.createElement('button')
     b.innerHTML = show(look)
@@ -216,7 +223,7 @@ export const Formula = Node.create({
       const f = (field = new MathfieldElement())
       f.value = now.attrs.latex
       f.setAttribute('aria-label', 'Formula')
-      f.placeholder = '\\text{Type here, like x/2 or sqrt. Esc cancels}'
+      f.placeholder = '\\text{Type here, like x/2 or sqrt. Shift+Enter: new line. Esc cancels}'
       math.classList.remove('blank')
       math.style.fontSize = ''
       math.replaceChildren(f)
@@ -227,6 +234,7 @@ export const Formula = Node.create({
         fit()
         save({ latex: f.value, lines: lines(math.scrollHeight + 14, 2) })
       })
+      addMathKeys(f, () => math.scrollHeight + 50 < TALLEST * LINE)
       f.addEventListener('keydown', (e) => {
         if (e.key === 'Backspace' && !f.value) {
           e.preventDefault()
@@ -238,14 +246,16 @@ export const Formula = Node.create({
           e.preventDefault()
           e.stopPropagation()
           const pos = getPos()
-          if (f.value.trim() || pos === undefined) return leave(true)
+          if (!isBlank(f.value) || pos === undefined) return leave(true)
           done()
           cancelBox(editor, pos)
         }
       }, { capture: true })
       f.addEventListener('move-out', (e) => {
         e.preventDefault()
-        leave(e.detail.direction === 'forward' || e.detail.direction === 'downward')
+        const { direction } = e.detail
+        if ((direction === 'upward' || direction === 'downward') && changeLine(f, direction === 'upward' ? -1 : 1)) return
+        leave(direction === 'forward' || direction === 'downward')
       })
       f.addEventListener('blur', done)
       // The formula editor scrolls the page when it opens. Stay where we are, unless the box is out of sight.

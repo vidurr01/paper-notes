@@ -70,6 +70,17 @@ export function spotsIn(latex: string, words: string, exact: boolean): Spot[] {
   const text = same(visible(latex))
   const spots = all(text, same(words))
   const tight = same(words.replace(/\s/g, '')) // spaces in a formula are only looks
+  // V = IR with spaces written in it is also found by V=IR
+  const kept: number[] = []
+  const gaps = new Set<number>()
+  for (const m of latex.matchAll(/\\([a-zA-Z]+|[^])/g)) if (/^\\([;:,! ]|q?quad)$/.test(m[0])) for (let i = 0; i < m[0].length; i++) gaps.add(m.index + i)
+  if (gaps.size && tight) {
+    for (let i = 0; i < text.length; i++) if (!gaps.has(i)) kept.push(i)
+    for (const s of all(kept.map((i) => text[i]).join(''), tight)) {
+      const spot = { start: kept[s.start], end: kept[s.end - 1] + 1 }
+      if (!spots.some((o) => o.start < spot.end && spot.start < o.end)) spots.push(spot)
+    }
+  }
   if (!spots.length && tight !== same(words)) spots.push(...all(text, tight))
   // "alpha" also finds the letter
   if (GREEK.test(words)) for (const m of latex.matchAll(/\\([a-zA-Z]+)/g)) if (same(m[1]) === same(words)) spots.push({ start: m.index, end: m.index + m[0].length })
